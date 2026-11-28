@@ -1,0 +1,17 @@
+name: Release
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    if: github.event.pull_request.merged == true
+    uses: Minerva-Scholar/.github/.github/workflows/java-library-release.yml@main

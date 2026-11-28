@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - develop
+      - main
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+
+jobs:
+  pr-title-lint:
+    if: github.event_name == 'pull_request'
+    uses: Minerva-Scholar/.github/.github/workflows/pr-title-lint.yml@main
+
+  verify:
+    uses: Minerva-Scholar/.github/.github/workflows/java-library-ci.yml@main
