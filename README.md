@@ -1,1 +1,33 @@
 # java-service-starter
+
+Biblioteca Spring Boot starter (`org.minervascholar:minerva-service-starter`) compartilhada pelos microsserviços Java do projeto **Minerva-Scholar** (Java 21 LTS, Spring Boot `4.1.3`).
+
+## O que fornece
+
+Auto-configuração ativada automaticamente em aplicações web Servlet (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`):
+
+- **Contexto de requisição HTTP:** `RequestContext` e `RequestContextExtractor` para extrair os cabeçalhos propagados pelo gateway (`X-User-Id`, `X-User-Email`, `X-User-Scope`, `X-Request-Id`).
+- **Tratamento padrão de erros (RFC 9457):** `DefaultProblemExceptionHandler` com `ProblemDetail` (`application/problem+json`) para erros de validação, argumentos inválidos e falhas inesperadas (sem expor *stacktrace*). Configurado com `@Order(Ordered.HIGHEST_PRECEDENCE + 100)`, permitindo que handlers específicos de domínio com `@Order(Ordered.HIGHEST_PRECEDENCE)` tenham precedência.
+
+Todos os beans são registrados com `@ConditionalOnMissingBean` e podem ser substituídos pelo serviço consumidor.
+
+## Estrutura
+
+- `src/main/java/`: código da auto-configuração e utilitários web compartilhados.
+- `src/main/resources/`: registro de auto-configuração do Spring Boot.
+- `src/test/java/`: testes de auto-configuração, extração de cabeçalhos, RFC 9457 e precedência de handlers.
+- `.github/workflows/`: pipelines de CI (`ci.yml`) e publicação de pacote no GitHub Packages (`release.yml`).
+
+## Uso local
+
+Para compilar, executar os testes e instalar no repositório Maven local (`~/.m2`):
+
+```bash
+./mvnw install
+```
+
+No Windows (PowerShell):
+
+```powershell
+.\mvnw.cmd install
+```

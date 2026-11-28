@@ -1,0 +1,69 @@
+package org.minervascholar.starter.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+class MinervaServiceAutoConfigurationTest {
+
+    private final WebApplicationContextRunner webContextRunner = new WebApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(MinervaServiceAutoConfiguration.class));
+
+    private final ApplicationContextRunner nonWebContextRunner = new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(MinervaServiceAutoConfiguration.class));
+
+    @Test
+    void registersDefaultWebBeansInServletApplication() {
+        webContextRunner.run(context -> {
+            assertThat(context).hasSingleBean(RequestContextExtractor.class);
+            assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
+        });
+    }
+
+    @Test
+    void backsOffWhenCustomBeansAreDefined() {
+        webContextRunner
+                .withUserConfiguration(CustomBeansConfiguration.class)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(RequestContextExtractor.class);
+                    assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
+                    assertThat(context.getBean(RequestContextExtractor.class))
+                            .isInstanceOf(CustomRequestContextExtractor.class);
+                    assertThat(context.getBean(DefaultProblemExceptionHandler.class))
+                            .isInstanceOf(CustomProblemExceptionHandler.class);
+                });
+    }
+
+    @Test
+    void doesNotRegisterBeansOutsideServletWebApplication() {
+        nonWebContextRunner.run(context -> {
+            assertThat(context).doesNotHaveBean(RequestContextExtractor.class);
+            assertThat(context).doesNotHaveBean(DefaultProblemExceptionHandler.class);
+        });
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class CustomBeansConfiguration {
+
+        @Bean
+        RequestContextExtractor customRequestContextExtractor() {
+            return new CustomRequestContextExtractor();
+        }
+
+        @Bean
+        DefaultProblemExceptionHandler customProblemExceptionHandler() {
+            return new CustomProblemExceptionHandler();
+        }
+    }
+
+    static class CustomRequestContextExtractor extends RequestContextExtractor {
+    }
+
+    static class CustomProblemExceptionHandler extends DefaultProblemExceptionHandler {
+    }
+}
