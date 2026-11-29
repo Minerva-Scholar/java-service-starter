@@ -6,7 +6,7 @@ Biblioteca Spring Boot starter (`org.minervascholar:minerva-service-starter`) co
 
 Auto-configuração ativada automaticamente em aplicações web Servlet (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`):
 
-- **Contexto de requisição HTTP:** `RequestContext` e `RequestContextExtractor` para extrair os cabeçalhos propagados pelo gateway (`X-User-Id`, `X-User-Email`, `X-User-Scope`, `X-Request-Id`).
+- **Contexto de requisição HTTP:** `RequestContext` e `RequestContextExtractor` para extrair os cabeçalhos propagados pelo gateway (`X-User-Id`, `X-User-Email`, `X-User-Scope`, `X-Tenant-Id`, `X-Account-Type`, `X-Request-Id`).
 - **Tratamento padrão de erros (RFC 9457):** `DefaultProblemExceptionHandler` com `ProblemDetail` (`application/problem+json`) para erros de validação, argumentos inválidos e falhas inesperadas (sem expor *stacktrace*). Configurado com `@Order(Ordered.HIGHEST_PRECEDENCE + 100)`, permitindo que handlers específicos de domínio com `@Order(Ordered.HIGHEST_PRECEDENCE)` tenham precedência.
 
 Todos os beans são registrados com `@ConditionalOnMissingBean` e podem ser substituídos pelo serviço consumidor.
