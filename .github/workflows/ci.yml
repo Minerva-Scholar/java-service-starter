@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - develop
@@ -14,10 +15,15 @@ on:
       - synchronize
       - reopened
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   pr-title-lint:
     if: github.event_name == 'pull_request'
     uses: Minerva-Scholar/.github/.github/workflows/pr-title-lint.yml@main
 
   verify:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || !(github.base_ref == 'main' && github.head_ref == 'develop')
     uses: Minerva-Scholar/.github/.github/workflows/java-library-ci.yml@main
