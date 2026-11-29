@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - develop
@@ -24,5 +25,5 @@ jobs:
     uses: Minerva-Scholar/.github/.github/workflows/pr-title-lint.yml@main
 
   verify:
-    if: github.event_name == 'push' || !(github.base_ref == 'main' && github.head_ref == 'develop')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || !(github.base_ref == 'main' && github.head_ref == 'develop')
     uses: Minerva-Scholar/.github/.github/workflows/java-library-ci.yml@main
