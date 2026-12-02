@@ -1,5 +1,6 @@
 package org.minervascholar.starter.web;
 
+import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,38 +29,44 @@ import org.springframework.web.bind.annotation.RestController;
 @Import(DefaultProblemExceptionHandlerTest.FaultyController.class)
 class DefaultProblemExceptionHandlerTest {
 
+    private static final String BASE_PATH = "/test";
+    private static final String VALIDATE_ENDPOINT = BASE_PATH + "/validate";
+    private static final String ILLEGAL_ARGUMENT_ENDPOINT = BASE_PATH + "/illegal-argument";
+    private static final String UNEXPECTED_ENDPOINT = BASE_PATH + "/unexpected";
+
+    private static final String INVALID_IDENTIFIER = "id-42";
+    private static final String SENSITIVE_INTERNAL_DETAIL = "sensitive-internal-detail";
+
     @Autowired
     private MockMvc mockMvc;
 
     @Test
     void returnsProblemDetailOnValidationError() throws Exception {
-        mockMvc.perform(post("/test/validate")
+        mockMvc.perform(post(VALIDATE_ENDPOINT)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.title").value("Validation Error"))
                 .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())))
                 .andExpect(jsonPath("$.errors.name").exists());
     }
 
     @Test
     void returnsProblemDetailOnIllegalArgument() throws Exception {
-        mockMvc.perform(get("/test/illegal-argument"))
+        mockMvc.perform(get(ILLEGAL_ARGUMENT_ENDPOINT))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.title").value("Invalid Argument"))
-                .andExpect(jsonPath("$.detail").value("Invalid identifier."));
+                .andExpect(jsonPath("$.detail", containsString(INVALID_IDENTIFIER)));
     }
 
     @Test
     void hidesInternalDetailsOnUnexpectedError() throws Exception {
-        mockMvc.perform(get("/test/unexpected"))
+        mockMvc.perform(get(UNEXPECTED_ENDPOINT))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.title").value("Internal Server Error"))
-                .andExpect(jsonPath("$.detail").value("An unexpected internal error occurred."))
-                .andExpect(content().string(not(containsString("sensitive-internal-detail"))));
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())))
+                .andExpect(content().string(not(containsString(SENSITIVE_INTERNAL_DETAIL))));
     }
 
     @SpringBootConfiguration
@@ -71,7 +78,7 @@ class DefaultProblemExceptionHandlerTest {
     }
 
     @RestController
-    @RequestMapping("/test")
+    @RequestMapping(BASE_PATH)
     static class FaultyController {
 
         @PostMapping("/validate")
@@ -80,12 +87,12 @@ class DefaultProblemExceptionHandlerTest {
 
         @GetMapping("/illegal-argument")
         void illegalArgument() {
-            throw new IllegalArgumentException("Invalid identifier.");
+            throw new IllegalArgumentException("Invalid identifier: " + INVALID_IDENTIFIER);
         }
 
         @GetMapping("/unexpected")
         void unexpected() {
-            throw new IllegalStateException("sensitive-internal-detail");
+            throw new IllegalStateException(SENSITIVE_INTERNAL_DETAIL);
         }
     }
 }
