@@ -34,6 +34,10 @@ class DefaultProblemExceptionHandlerTest {
     private static final String ILLEGAL_ARGUMENT_ENDPOINT = BASE_PATH + "/illegal-argument";
     private static final String UNEXPECTED_ENDPOINT = BASE_PATH + "/unexpected";
 
+    private static final String TYPE_VALIDATION_ERROR = "validation-error";
+    private static final String TYPE_INVALID_ARGUMENT = "invalid-argument";
+    private static final String TYPE_INTERNAL_ERROR = "internal-error";
+
     private static final String INVALID_IDENTIFIER = "id-42";
     private static final String SENSITIVE_INTERNAL_DETAIL = "sensitive-internal-detail";
 
@@ -47,6 +51,7 @@ class DefaultProblemExceptionHandlerTest {
                         .content("{\"name\":\"\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_VALIDATION_ERROR))
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.detail", not(blankOrNullString())))
                 .andExpect(jsonPath("$.errors.name").exists());
@@ -57,6 +62,7 @@ class DefaultProblemExceptionHandlerTest {
         mockMvc.perform(get(ILLEGAL_ARGUMENT_ENDPOINT))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_INVALID_ARGUMENT))
                 .andExpect(jsonPath("$.detail", containsString(INVALID_IDENTIFIER)));
     }
 
@@ -65,6 +71,7 @@ class DefaultProblemExceptionHandlerTest {
         mockMvc.perform(get(UNEXPECTED_ENDPOINT))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_INTERNAL_ERROR))
                 .andExpect(jsonPath("$.detail", not(blankOrNullString())))
                 .andExpect(content().string(not(containsString(SENSITIVE_INTERNAL_DETAIL))));
     }

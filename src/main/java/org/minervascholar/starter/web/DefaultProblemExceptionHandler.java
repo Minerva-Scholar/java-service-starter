@@ -1,5 +1,6 @@
 package org.minervascholar.starter.web;
 
+import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -26,6 +27,7 @@ public class DefaultProblemExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 "Request validation failed."
         );
+        problem.setType(URI.create("validation-error"));
         problem.setTitle("Validation Error");
 
         Map<String, String> fieldErrors = new LinkedHashMap<>();
@@ -42,6 +44,7 @@ public class DefaultProblemExceptionHandler {
                 HttpStatus.BAD_REQUEST,
                 exception.getMessage()
         );
+        problem.setType(URI.create("invalid-argument"));
         problem.setTitle("Invalid Argument");
         return problem;
     }
@@ -53,6 +56,7 @@ public class DefaultProblemExceptionHandler {
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "An unexpected internal error occurred."
         );
+        problem.setType(URI.create("internal-error"));
         problem.setTitle("Internal Server Error");
         return problem;
     }
