@@ -38,6 +38,17 @@ public class DefaultProblemExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(ForbiddenScopeException.class)
+    public ProblemDetail handleForbiddenScope(ForbiddenScopeException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                exception.getMessage()
+        );
+        problem.setType(URI.create("forbidden"));
+        problem.setTitle("Forbidden");
+        return problem;
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
