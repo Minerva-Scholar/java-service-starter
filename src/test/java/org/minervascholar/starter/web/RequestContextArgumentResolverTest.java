@@ -12,7 +12,8 @@ import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -22,7 +23,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = RequestContextArgumentResolverTest.SampleController.class)
 @Import(RequestContextArgumentResolverTest.SampleController.class)
-@ImportAutoConfiguration(MinervaServiceAutoConfiguration.class)
 class RequestContextArgumentResolverTest {
 
     private static final String ENDPOINT = "/test/me";
@@ -62,6 +62,11 @@ class RequestContextArgumentResolverTest {
                 .andExpect(content().contentTypeCompatibleWith(PROBLEM_JSON))
                 .andExpect(jsonPath("$.type", is(TYPE_UNAUTHORIZED)))
                 .andExpect(jsonPath("$.detail", not(emptyOrNullString())));
+    }
+
+    @SpringBootConfiguration
+    @EnableAutoConfiguration
+    static class TestApplication {
     }
 
     @RestController
