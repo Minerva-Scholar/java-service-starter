@@ -1,6 +1,5 @@
 package org.minervascholar.starter.web;
 
-import java.net.URI;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -23,12 +22,12 @@ public class DefaultProblemExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail handleValidation(MethodArgumentNotValidException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+        ProblemDetail problem = ProblemDetails.of(
                 HttpStatus.BAD_REQUEST,
+                "validation-error",
+                "Validation Error",
                 "Request validation failed."
         );
-        problem.setType(URI.create("validation-error"));
-        problem.setTitle("Validation Error");
 
         Map<String, String> fieldErrors = new LinkedHashMap<>();
         for (FieldError fieldError : exception.getBindingResult().getFieldErrors()) {
@@ -38,37 +37,44 @@ public class DefaultProblemExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler(ForbiddenScopeException.class)
-    public ProblemDetail handleForbiddenScope(ForbiddenScopeException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.FORBIDDEN,
+    @ExceptionHandler(UnauthorizedException.class)
+    public ProblemDetail handleUnauthorized(UnauthorizedException exception) {
+        return ProblemDetails.of(
+                HttpStatus.UNAUTHORIZED,
+                "unauthorized",
+                "Unauthorized",
                 exception.getMessage()
         );
-        problem.setType(URI.create("forbidden"));
-        problem.setTitle("Forbidden");
-        return problem;
+    }
+
+    @ExceptionHandler(ForbiddenScopeException.class)
+    public ProblemDetail handleForbiddenScope(ForbiddenScopeException exception) {
+        return ProblemDetails.of(
+                HttpStatus.FORBIDDEN,
+                "forbidden",
+                "Forbidden",
+                exception.getMessage()
+        );
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail handleIllegalArgument(IllegalArgumentException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+        return ProblemDetails.of(
                 HttpStatus.BAD_REQUEST,
+                "invalid-argument",
+                "Invalid Argument",
                 exception.getMessage()
         );
-        problem.setType(URI.create("invalid-argument"));
-        problem.setTitle("Invalid Argument");
-        return problem;
     }
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception exception) {
         log.error("Unhandled exception during request processing", exception);
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+        return ProblemDetails.of(
                 HttpStatus.INTERNAL_SERVER_ERROR,
+                "internal-error",
+                "Internal Server Error",
                 "An unexpected internal error occurred."
         );
-        problem.setType(URI.create("internal-error"));
-        problem.setTitle("Internal Server Error");
-        return problem;
     }
 }
