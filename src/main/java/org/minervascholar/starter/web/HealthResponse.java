@@ -8,6 +8,10 @@ public record HealthResponse(String status, Map<String, String> dependencies) {
     public static final String STATUS_DOWN = "DOWN";
     public static final String STATUS_DEGRADED = "DEGRADED";
 
+    public static HealthResponse up() {
+        return new HealthResponse(STATUS_UP, Map.of());
+    }
+
     public static HealthResponse up(Map<String, String> dependencies) {
         return new HealthResponse(STATUS_UP, dependencies);
     }

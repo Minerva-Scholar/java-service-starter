@@ -10,6 +10,14 @@ class HealthResponseTest {
     private static final String DEPENDENCY_NAME = "database";
 
     @Test
+    void createsUpWithoutDependencies() {
+        HealthResponse up = HealthResponse.up();
+
+        assertThat(up.status()).isEqualTo(HealthResponse.STATUS_UP);
+        assertThat(up.dependencies()).isEmpty();
+    }
+
+    @Test
     void createsUpAndDegradedResponses() {
         HealthResponse up = HealthResponse.up(Map.of(DEPENDENCY_NAME, HealthResponse.STATUS_UP));
         HealthResponse degraded = HealthResponse.degraded(Map.of(DEPENDENCY_NAME, HealthResponse.STATUS_DOWN));

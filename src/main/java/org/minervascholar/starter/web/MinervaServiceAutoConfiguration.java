@@ -40,6 +40,12 @@ public class MinervaServiceAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean
+    public ObservabilityContextFilter observabilityContextFilter(RequestContextExtractor requestContextExtractor) {
+        return new ObservabilityContextFilter(requestContextExtractor);
+    }
+
+    @Bean
     public WebMvcConfigurer minervaWebMvcConfigurer(
             RequireScopeInterceptor requireScopeInterceptor,
             RequestContextArgumentResolver requestContextArgumentResolver
