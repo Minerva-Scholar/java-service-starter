@@ -3,6 +3,7 @@ package org.minervascholar.starter.web;
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -20,9 +21,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(DefaultProblemExceptionHandlerTest.FaultyController.class)
@@ -33,12 +36,21 @@ class DefaultProblemExceptionHandlerTest {
     private static final String VALIDATE_ENDPOINT = BASE_PATH + "/validate";
     private static final String ILLEGAL_ARGUMENT_ENDPOINT = BASE_PATH + "/illegal-argument";
     private static final String UNEXPECTED_ENDPOINT = BASE_PATH + "/unexpected";
+    private static final String ITEM_BY_ID_ENDPOINT = BASE_PATH + "/items/{id}";
+    private static final String SEARCH_ENDPOINT = BASE_PATH + "/search";
+    private static final String UNKNOWN_ENDPOINT = BASE_PATH + "/does-not-exist";
 
     private static final String TYPE_VALIDATION_ERROR = "validation-error";
     private static final String TYPE_INVALID_ARGUMENT = "invalid-argument";
     private static final String TYPE_INTERNAL_ERROR = "internal-error";
+    private static final String TYPE_NOT_FOUND = "not-found";
+    private static final String TYPE_METHOD_NOT_ALLOWED = "method-not-allowed";
+    private static final String TYPE_BAD_REQUEST = "bad-request";
+    private static final String TYPE_UNSUPPORTED_MEDIA_TYPE = "unsupported-media-type";
 
     private static final String INVALID_IDENTIFIER = "id-42";
+    private static final String INVALID_LONG_PATH_VAR = "not-a-number";
+    private static final String REQUIRED_QUERY_PARAM = "q";
     private static final String SENSITIVE_INTERNAL_DETAIL = "sensitive-internal-detail";
 
     @Autowired
@@ -67,6 +79,64 @@ class DefaultProblemExceptionHandlerTest {
     }
 
     @Test
+    void returnsNotFoundForUnknownRoute() throws Exception {
+        mockMvc.perform(get(UNKNOWN_ENDPOINT))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_NOT_FOUND))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())));
+    }
+
+    @Test
+    void returnsMethodNotAllowedForUnsupportedHttpMethod() throws Exception {
+        mockMvc.perform(delete(VALIDATE_ENDPOINT))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_METHOD_NOT_ALLOWED))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())));
+    }
+
+    @Test
+    void returnsBadRequestOnPathVariableTypeMismatch() throws Exception {
+        mockMvc.perform(get(ITEM_BY_ID_ENDPOINT, INVALID_LONG_PATH_VAR))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_BAD_REQUEST))
+                .andExpect(jsonPath("$.detail", containsString("id")));
+    }
+
+    @Test
+    void returnsBadRequestOnMissingQueryParameter() throws Exception {
+        mockMvc.perform(get(SEARCH_ENDPOINT))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_BAD_REQUEST))
+                .andExpect(jsonPath("$.detail", containsString(REQUIRED_QUERY_PARAM)));
+    }
+
+    @Test
+    void returnsBadRequestOnMalformedJsonBody() throws Exception {
+        mockMvc.perform(post(VALIDATE_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_BAD_REQUEST))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())));
+    }
+
+    @Test
+    void returnsUnsupportedMediaTypeForInvalidContentType() throws Exception {
+        mockMvc.perform(post(VALIDATE_ENDPOINT)
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("plain"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_UNSUPPORTED_MEDIA_TYPE))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())));
+    }
+
+    @Test
     void hidesInternalDetailsOnUnexpectedError() throws Exception {
         mockMvc.perform(get(UNEXPECTED_ENDPOINT))
                 .andExpect(status().isInternalServerError())
@@ -90,6 +160,16 @@ class DefaultProblemExceptionHandlerTest {
 
         @PostMapping("/validate")
         void validate(@Valid @RequestBody SamplePayload payload) {
+        }
+
+        @GetMapping("/items/{id}")
+        Long item(@PathVariable Long id) {
+            return id;
+        }
+
+        @GetMapping("/search")
+        String search(@RequestParam(REQUIRED_QUERY_PARAM) String query) {
+            return query;
         }
 
         @GetMapping("/illegal-argument")

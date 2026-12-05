@@ -8,10 +8,16 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 // Precedência acima do ProblemDetailsExceptionHandler padrão do Spring Boot, mas abaixo de handlers de domínio com HIGHEST_PRECEDENCE.
 @Order(Ordered.HIGHEST_PRECEDENCE + 100)
@@ -54,6 +60,66 @@ public class DefaultProblemExceptionHandler {
                 "forbidden",
                 "Forbidden",
                 exception.getMessage()
+        );
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ProblemDetail handleNoResourceFound(NoResourceFoundException exception) {
+        return ProblemDetails.of(
+                HttpStatus.NOT_FOUND,
+                "not-found",
+                "Not Found",
+                "Resource not found: " + exception.getResourcePath()
+        );
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ProblemDetail handleMethodNotSupported(HttpRequestMethodNotSupportedException exception) {
+        return ProblemDetails.of(
+                HttpStatus.METHOD_NOT_ALLOWED,
+                "method-not-allowed",
+                "Method Not Allowed",
+                exception.getMessage()
+        );
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ProblemDetail handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException exception) {
+        return ProblemDetails.of(
+                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                "unsupported-media-type",
+                "Unsupported Media Type",
+                exception.getMessage()
+        );
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ProblemDetail handleTypeMismatch(MethodArgumentTypeMismatchException exception) {
+        return ProblemDetails.of(
+                HttpStatus.BAD_REQUEST,
+                "bad-request",
+                "Bad Request",
+                "Invalid value for parameter '" + exception.getName() + "'."
+        );
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ProblemDetail handleMissingParameter(MissingServletRequestParameterException exception) {
+        return ProblemDetails.of(
+                HttpStatus.BAD_REQUEST,
+                "bad-request",
+                "Bad Request",
+                "Missing required parameter '" + exception.getParameterName() + "'."
+        );
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ProblemDetail handleMessageNotReadable(HttpMessageNotReadableException exception) {
+        return ProblemDetails.of(
+                HttpStatus.BAD_REQUEST,
+                "bad-request",
+                "Bad Request",
+                "Malformed request body."
         );
     }
 
