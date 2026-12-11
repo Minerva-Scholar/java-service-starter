@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataIntegrityViolationException;
 
 class MinervaServiceAutoConfigurationTest {
 
@@ -40,6 +42,22 @@ class MinervaServiceAutoConfigurationTest {
                             .isInstanceOf(CustomProblemExceptionHandler.class);
                     assertThat(context.getBean(RequireScopeInterceptor.class))
                             .isInstanceOf(CustomRequireScopeInterceptor.class);
+                });
+    }
+
+    @Test
+    void registersDataIntegrityHandlerWhenSpringTxIsPresent() {
+        webContextRunner.run(context ->
+                assertThat(context).hasSingleBean(DataIntegrityProblemExceptionHandler.class));
+    }
+
+    @Test
+    void skipsDataIntegrityHandlerWithoutSpringTx() {
+        webContextRunner
+                .withClassLoader(new FilteredClassLoader(DataIntegrityViolationException.class))
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(DataIntegrityProblemExceptionHandler.class);
+                    assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
                 });
     }
 

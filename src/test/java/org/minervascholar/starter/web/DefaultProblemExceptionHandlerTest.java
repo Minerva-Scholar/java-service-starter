@@ -18,6 +18,7 @@ import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -41,6 +42,7 @@ class DefaultProblemExceptionHandlerTest {
     private static final String SEARCH_ENDPOINT = BASE_PATH + "/search";
     private static final String UNKNOWN_ENDPOINT = BASE_PATH + "/does-not-exist";
     private static final String DOMAIN_ENDPOINT = BASE_PATH + "/domain";
+    private static final String DATA_INTEGRITY_ENDPOINT = BASE_PATH + "/data-integrity";
 
     private static final String TYPE_VALIDATION_ERROR = "validation-error";
     private static final String TYPE_INVALID_ARGUMENT = "invalid-argument";
@@ -49,6 +51,7 @@ class DefaultProblemExceptionHandlerTest {
     private static final String TYPE_METHOD_NOT_ALLOWED = "method-not-allowed";
     private static final String TYPE_BAD_REQUEST = "bad-request";
     private static final String TYPE_UNSUPPORTED_MEDIA_TYPE = "unsupported-media-type";
+    private static final String TYPE_CONFLICT = "conflict";
     private static final String TYPE_ENROLLMENT_CLOSED = "enrollment-closed";
     private static final String TITLE_ENROLLMENT_CLOSED = "Enrollment Closed";
     private static final String DETAIL_ENROLLMENT_CLOSED = "Enrollment for class 42 is closed.";
@@ -57,6 +60,7 @@ class DefaultProblemExceptionHandlerTest {
     private static final String INVALID_LONG_PATH_VAR = "not-a-number";
     private static final String REQUIRED_QUERY_PARAM = "q";
     private static final String SENSITIVE_INTERNAL_DETAIL = "sensitive-internal-detail";
+    private static final String INTERNAL_CONSTRAINT_NAME = "uk_enrollment_student_class";
 
     @Autowired
     private MockMvc mockMvc;
@@ -161,6 +165,15 @@ class DefaultProblemExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value(DETAIL_ENROLLMENT_CLOSED));
     }
 
+    @Test
+    void mapsDataIntegrityViolationToConflictWithoutLeakingConstraint() throws Exception {
+        mockMvc.perform(get(DATA_INTEGRITY_ENDPOINT))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_CONFLICT))
+                .andExpect(content().string(not(containsString(INTERNAL_CONSTRAINT_NAME))));
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     static class TestApplication {
@@ -202,6 +215,11 @@ class DefaultProblemExceptionHandlerTest {
         @GetMapping("/domain")
         void domain() {
             throw new EnrollmentClosedException();
+        }
+
+        @GetMapping("/data-integrity")
+        void dataIntegrity() {
+            throw new DataIntegrityViolationException("duplicate key violates " + INTERNAL_CONSTRAINT_NAME);
         }
 
         @GetMapping("/unexpected")
