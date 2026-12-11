@@ -43,6 +43,16 @@ public class DefaultProblemExceptionHandler {
         return problem;
     }
 
+    @ExceptionHandler(DomainException.class)
+    public ProblemDetail handleDomain(DomainException exception) {
+        return ProblemDetails.of(
+                exception.status(),
+                exception.type(),
+                exception.title(),
+                exception.getMessage()
+        );
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ProblemDetail handleUnauthorized(UnauthorizedException exception) {
         return ProblemDetails.of(
