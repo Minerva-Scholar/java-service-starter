@@ -1,11 +1,14 @@
 package org.minervascholar.starter.openapi;
 
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.minervascholar.starter.web.RequireScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -27,6 +30,7 @@ class OpenApiDocsTest {
     private static final String ITEMS_PATH = "/demo/v1/items";
     private static final String INTERNAL_PATH = "/demo/v1/internal/items";
     private static final String HEALTH_PATH = "/demo/health";
+    private static final String SCOPE_READ = "demo:read";
 
     @Nested
     @SpringBootTest(classes = TestApplication.class, properties = {SERVICE_NAME_PROPERTY, WITHOUT_DATA_SOURCE})
@@ -38,10 +42,14 @@ class OpenApiDocsTest {
         private MockMvc mockMvc;
 
         @Test
-        void publishesVersionedSpecificationUnderServicePrefix() throws Exception {
+        void publishesVersionedSpecificationWithScopesAndBearerScheme() throws Exception {
             mockMvc.perform(get(OPENAPI_V1))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.paths['" + ITEMS_PATH + "'].get").exists())
+                    .andExpect(jsonPath("$.info.title").value("demo API"))
+                    .andExpect(jsonPath("$.servers[0].url").value("/"))
+                    .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                    .andExpect(jsonPath("$.paths['" + ITEMS_PATH + "'].get['x-required-scopes']", contains(SCOPE_READ)))
+                    .andExpect(jsonPath("$.paths['" + ITEMS_PATH + "'].get.description", containsString(SCOPE_READ)))
                     .andExpect(jsonPath("$.paths['" + INTERNAL_PATH + "']").doesNotExist())
                     .andExpect(jsonPath("$.paths['" + HEALTH_PATH + "']").doesNotExist());
         }
@@ -78,6 +86,7 @@ class OpenApiDocsTest {
     static class DemoController {
 
         @GetMapping(ITEMS_PATH)
+        @RequireScope(SCOPE_READ)
         String items() {
             return "items";
         }
