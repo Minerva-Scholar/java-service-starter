@@ -1,5 +1,6 @@
 package org.minervascholar.starter.web;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.PageRequest;
@@ -7,8 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
 public record PageQuery(
-        @Min(0) Integer page,
-        @Min(1) @Max(PageQuery.MAX_SIZE) Integer size
+        @Schema(defaultValue = "" + PageQuery.DEFAULT_PAGE) @Min(0) Integer page,
+        @Schema(defaultValue = "" + PageQuery.DEFAULT_SIZE) @Min(1) @Max(PageQuery.MAX_SIZE) Integer size
 ) {
 
     public static final int DEFAULT_PAGE = 0;

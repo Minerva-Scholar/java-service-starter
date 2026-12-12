@@ -32,11 +32,13 @@ public class OpenApiEnvironmentPostProcessor implements EnvironmentPostProcessor
         if (enabled) {
             defaults.put("springdoc.api-docs.path", "/" + service + "/docs/openapi");
             defaults.put("springdoc.swagger-ui.path", "/" + service + "/docs/swagger-ui");
+            defaults.put("springdoc.default-flat-param-object", true);
             List<String> versions = apiVersions(environment);
             for (int index = 0; index < versions.size(); index++) {
                 String version = versions.get(index);
                 String prefix = "springdoc.group-configs[" + index + "].";
                 defaults.put(prefix + "group", version);
+                defaults.put(prefix + "open-api.info.version", version);
                 defaults.put(prefix + "paths-to-match", "/" + service + "/" + version + "/**");
                 defaults.put(prefix + "paths-to-exclude", "/" + service + "/" + version + "/internal/**");
             }
