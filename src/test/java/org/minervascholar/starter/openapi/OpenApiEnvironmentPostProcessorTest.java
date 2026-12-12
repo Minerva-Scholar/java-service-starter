@@ -16,6 +16,7 @@ class OpenApiEnvironmentPostProcessorTest {
     private static final String FIRST_GROUP = "springdoc.group-configs[0].";
     private static final String SECOND_GROUP = "springdoc.group-configs[1].";
     private static final String FLAT_PARAM_OBJECT = "springdoc.default-flat-param-object";
+    private static final String INFO_VERSION = "open-api.info.version";
     private static final String CUSTOM_DOCS_PATH = "/custom/openapi";
 
     private final OpenApiEnvironmentPostProcessor postProcessor = new OpenApiEnvironmentPostProcessor();
@@ -66,7 +67,10 @@ class OpenApiEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty(FIRST_GROUP + "group")).isEqualTo("v1");
         assertThat(environment.getProperty(SECOND_GROUP + "group")).isEqualTo("v2");
-        assertThat(environment.getProperty(SECOND_GROUP + "paths-to-match")).isEqualTo("/spaces/v2/**");    }
+        assertThat(environment.getProperty(SECOND_GROUP + "paths-to-match")).isEqualTo("/spaces/v2/**");
+        assertThat(environment.getProperty(FIRST_GROUP + INFO_VERSION)).isEqualTo("v1");
+        assertThat(environment.getProperty(SECOND_GROUP + INFO_VERSION)).isEqualTo("v2");
+    }
 
     @Test
     void keepsPropertiesDefinedByTheService() {

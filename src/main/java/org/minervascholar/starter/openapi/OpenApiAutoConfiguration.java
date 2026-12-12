@@ -46,7 +46,8 @@ public class OpenApiAutoConfiguration {
 
         @Override
         public void customise(OpenAPI openApi) {
-            openApi.setInfo(new Info().title(service + " API"));
+            Info info = openApi.getInfo() == null ? new Info() : openApi.getInfo();
+            openApi.setInfo(info.title(service + " API"));
             openApi.setServers(List.of(new Server().url("/")));
             Components components = openApi.getComponents() == null ? new Components() : openApi.getComponents();
             components.addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()

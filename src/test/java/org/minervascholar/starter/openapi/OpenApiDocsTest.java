@@ -35,6 +35,7 @@ class OpenApiDocsTest {
     private static final String HEALTH_PATH = "/demo/health";
     private static final String PAGED_PATH = "/demo/v1/pages";
     private static final String SCOPE_READ = "demo:read";
+    private static final String API_VERSION = "v1";
     private static final String PAGE_PARAMETER = "page";
     private static final String SIZE_PARAMETER = "size";
     private static final String QUERY = "query";
@@ -59,6 +60,13 @@ class OpenApiDocsTest {
                     .andExpect(jsonPath("$.paths['" + ITEMS_PATH + "'].get.description", containsString(SCOPE_READ)))
                     .andExpect(jsonPath("$.paths['" + INTERNAL_PATH + "']").doesNotExist())
                     .andExpect(jsonPath("$.paths['" + HEALTH_PATH + "']").doesNotExist());
+        }
+
+        @Test
+        void publishesApiVersionAsInfoVersion() throws Exception {
+            mockMvc.perform(get(OPENAPI_V1))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.info.version").value(API_VERSION));
         }
 
         @Test

@@ -38,6 +38,7 @@ public class OpenApiEnvironmentPostProcessor implements EnvironmentPostProcessor
                 String version = versions.get(index);
                 String prefix = "springdoc.group-configs[" + index + "].";
                 defaults.put(prefix + "group", version);
+                defaults.put(prefix + "open-api.info.version", version);
                 defaults.put(prefix + "paths-to-match", "/" + service + "/" + version + "/**");
                 defaults.put(prefix + "paths-to-exclude", "/" + service + "/" + version + "/internal/**");
             }
