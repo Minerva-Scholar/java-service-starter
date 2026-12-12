@@ -1,13 +1,16 @@
 package org.minervascholar.starter.openapi;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import jakarta.validation.Valid;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.minervascholar.starter.web.PageQuery;
 import org.minervascholar.starter.web.RequireScope;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -30,7 +33,11 @@ class OpenApiDocsTest {
     private static final String ITEMS_PATH = "/demo/v1/items";
     private static final String INTERNAL_PATH = "/demo/v1/internal/items";
     private static final String HEALTH_PATH = "/demo/health";
+    private static final String PAGED_PATH = "/demo/v1/pages";
     private static final String SCOPE_READ = "demo:read";
+    private static final String PAGE_PARAMETER = "page";
+    private static final String SIZE_PARAMETER = "size";
+    private static final String QUERY = "query";
 
     @Nested
     @SpringBootTest(classes = TestApplication.class, properties = {SERVICE_NAME_PROPERTY, WITHOUT_DATA_SOURCE})
@@ -52,6 +59,26 @@ class OpenApiDocsTest {
                     .andExpect(jsonPath("$.paths['" + ITEMS_PATH + "'].get.description", containsString(SCOPE_READ)))
                     .andExpect(jsonPath("$.paths['" + INTERNAL_PATH + "']").doesNotExist())
                     .andExpect(jsonPath("$.paths['" + HEALTH_PATH + "']").doesNotExist());
+        }
+
+        @Test
+        void publishesPageQueryAsOptionalPageAndSizeQueryParameters() throws Exception {
+            String parameters = "$.paths['" + PAGED_PATH + "'].get.parameters";
+            String page = parameters + "[?(@.name == 'page')]";
+            String size = parameters + "[?(@.name == 'size')]";
+
+            mockMvc.perform(get(OPENAPI_V1))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath(parameters + "[*].name", containsInAnyOrder(PAGE_PARAMETER, SIZE_PARAMETER)))
+                    .andExpect(jsonPath(page + ".in", contains(QUERY)))
+                    .andExpect(jsonPath(page + ".required", contains(false)))
+                    .andExpect(jsonPath(page + ".schema.minimum", contains(0)))
+                    .andExpect(jsonPath(page + ".schema.default", contains(PageQuery.DEFAULT_PAGE)))
+                    .andExpect(jsonPath(size + ".in", contains(QUERY)))
+                    .andExpect(jsonPath(size + ".required", contains(false)))
+                    .andExpect(jsonPath(size + ".schema.minimum", contains(1)))
+                    .andExpect(jsonPath(size + ".schema.maximum", contains(PageQuery.MAX_SIZE)))
+                    .andExpect(jsonPath(size + ".schema.default", contains(PageQuery.DEFAULT_SIZE)));
         }
 
         @Test
@@ -89,6 +116,11 @@ class OpenApiDocsTest {
         @RequireScope(SCOPE_READ)
         String items() {
             return "items";
+        }
+
+        @GetMapping(PAGED_PATH)
+        String pages(@Valid PageQuery pageQuery) {
+            return "pages";
         }
 
         @GetMapping(INTERNAL_PATH)

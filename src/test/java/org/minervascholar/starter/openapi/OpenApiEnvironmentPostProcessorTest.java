@@ -15,6 +15,7 @@ class OpenApiEnvironmentPostProcessorTest {
     private static final String SWAGGER_UI_PATH = "springdoc.swagger-ui.path";
     private static final String FIRST_GROUP = "springdoc.group-configs[0].";
     private static final String SECOND_GROUP = "springdoc.group-configs[1].";
+    private static final String FLAT_PARAM_OBJECT = "springdoc.default-flat-param-object";
     private static final String CUSTOM_DOCS_PATH = "/custom/openapi";
 
     private final OpenApiEnvironmentPostProcessor postProcessor = new OpenApiEnvironmentPostProcessor();
@@ -32,6 +33,7 @@ class OpenApiEnvironmentPostProcessorTest {
         assertThat(environment.getProperty(FIRST_GROUP + "group")).isEqualTo("v1");
         assertThat(environment.getProperty(FIRST_GROUP + "paths-to-match")).isEqualTo("/spaces/v1/**");
         assertThat(environment.getProperty(FIRST_GROUP + "paths-to-exclude")).isEqualTo("/spaces/v1/internal/**");
+        assertThat(environment.getProperty(FLAT_PARAM_OBJECT, Boolean.class)).isTrue();
     }
 
     @Test
@@ -64,8 +66,7 @@ class OpenApiEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty(FIRST_GROUP + "group")).isEqualTo("v1");
         assertThat(environment.getProperty(SECOND_GROUP + "group")).isEqualTo("v2");
-        assertThat(environment.getProperty(SECOND_GROUP + "paths-to-match")).isEqualTo("/spaces/v2/**");
-    }
+        assertThat(environment.getProperty(SECOND_GROUP + "paths-to-match")).isEqualTo("/spaces/v2/**");    }
 
     @Test
     void keepsPropertiesDefinedByTheService() {
