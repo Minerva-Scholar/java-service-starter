@@ -1,94 +1,82 @@
 package org.minervascholar.starter.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 class RequestContextExtractorTest {
+
+    private static final String USER_ID = "user-123";
+    private static final String USER_EMAIL = "student@minerva.edu";
+    private static final String TENANT_ID = "tenant-minerva";
+    private static final String ACCOUNT_TYPE = "STUDENT";
+    private static final String REQUEST_ID = "req-456";
+    private static final String PROFILE_STUDENT = "profile:student";
+    private static final String PROFILE_MONITOR = "profile:academic:monitor";
 
     private final RequestContextExtractor extractor = new RequestContextExtractor();
 
     @Test
     void extractsAllContextHeaders() {
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader(RequestContextExtractor.HEADER_USER_ID, "user-123");
-        request.addHeader(RequestContextExtractor.HEADER_USER_EMAIL, "student@minerva.edu");
-        request.addHeader(RequestContextExtractor.HEADER_USER_SCOPE, "booking:read room:write");
-        request.addHeader(RequestContextExtractor.HEADER_TENANT_ID, "tenant-minerva");
-        request.addHeader(RequestContextExtractor.HEADER_ACCOUNT_TYPE, "PERSONAL");
-        request.addHeader(RequestContextExtractor.HEADER_REQUEST_ID, "req-456");
+        request.addHeader(RequestContextExtractor.HEADER_USER_ID, USER_ID);
+        request.addHeader(RequestContextExtractor.HEADER_USER_EMAIL, USER_EMAIL);
+        request.addHeader(RequestContextExtractor.HEADER_TENANT_ID, TENANT_ID);
+        request.addHeader(RequestContextExtractor.HEADER_ACCOUNT_TYPE, ACCOUNT_TYPE);
+        request.addHeader(RequestContextExtractor.HEADER_USER_PROFILES, PROFILE_STUDENT + " " + PROFILE_MONITOR);
+        request.addHeader(RequestContextExtractor.HEADER_REQUEST_ID, REQUEST_ID);
 
         RequestContext context = extractor.extract(request);
 
-        assertThat(context.userId()).isEqualTo("user-123");
-        assertThat(context.userEmail()).isEqualTo("student@minerva.edu");
-        assertThat(context.userScope()).isEqualTo("booking:read room:write");
-        assertThat(context.tenantId()).isEqualTo("tenant-minerva");
-        assertThat(context.accountType()).isEqualTo("PERSONAL");
-        assertThat(context.requestId()).isEqualTo("req-456");
+        assertThat(context.userId()).isEqualTo(USER_ID);
+        assertThat(context.userEmail()).isEqualTo(USER_EMAIL);
+        assertThat(context.tenantId()).isEqualTo(TENANT_ID);
+        assertThat(context.accountType()).isEqualTo(ACCOUNT_TYPE);
+        assertThat(context.profiles()).containsExactly(PROFILE_STUDENT, PROFILE_MONITOR);
+        assertThat(context.requestId()).isEqualTo(REQUEST_ID);
+    }
+
+    @Test
+    void splitsProfilesOnAnyWhitespaceAndRemovesDuplicates() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(RequestContextExtractor.HEADER_USER_PROFILES,
+                "  " + PROFILE_STUDENT + "   " + PROFILE_MONITOR + " " + PROFILE_STUDENT + " ");
+
+        RequestContext context = extractor.extract(request);
+
+        assertThat(context.profiles()).containsExactly(PROFILE_STUDENT, PROFILE_MONITOR);
+    }
+
+    @Test
+    void readsEmptyProfilesHeaderAsEmptyList() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(RequestContextExtractor.HEADER_USER_PROFILES, "");
+
+        RequestContext context = extractor.extract(request);
+
+        assertThat(context.profiles()).isEmpty();
     }
 
     @Test
     void returnsNullFieldsWhenHeadersAreAbsent() {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-
-        RequestContext context = extractor.extract(request);
+        RequestContext context = extractor.extract(new MockHttpServletRequest());
 
         assertThat(context.userId()).isNull();
         assertThat(context.userEmail()).isNull();
-        assertThat(context.userScope()).isNull();
         assertThat(context.tenantId()).isNull();
         assertThat(context.accountType()).isNull();
+        assertThat(context.profiles()).isNull();
         assertThat(context.requestId()).isNull();
     }
 
     @Test
-    void hasScopeMatchesExactSpaceDelimitedTokenOnly() {
-        RequestContext context = new RequestContext(
-                "user-123",
-                "student@minerva.edu",
-                "  booking:read   booking:read:all  room:write ",
-                "tenant-minerva",
-                "PERSONAL",
-                "req-456"
-        );
+    void keepsProfilesImmutable() {
+        RequestContext context = new RequestContext(null, null, null, null, List.of(PROFILE_STUDENT), null);
 
-        assertThat(context.hasScope("booking:read")).isTrue();
-        assertThat(context.hasScope("booking:read:all")).isTrue();
-        assertThat(context.hasScope("room:write")).isTrue();
-        assertThat(context.hasScope("read")).isFalse();
-        assertThat(context.hasScope("booking")).isFalse();
-        assertThat(context.hasScope("booking:write")).isFalse();
-        assertThat(context.hasScope("booking:read room:write")).isFalse();
-    }
-
-    @Test
-    void hasScopeAvoidsSubstringFalsePositives() {
-        RequestContext context = new RequestContext(
-                "user-123",
-                "student@minerva.edu",
-                "booking:read:all",
-                "tenant-minerva",
-                "INSTITUTIONAL",
-                "req-456"
-        );
-
-        assertThat(context.hasScope("booking:read:all")).isTrue();
-        assertThat(context.hasScope("booking:read")).isFalse();
-        assertThat(context.hasScope("read")).isFalse();
-    }
-
-    @Test
-    void hasScopeReturnsFalseWhenUserScopeOrTargetScopeIsNullOrBlank() {
-        RequestContext nullScope = new RequestContext(null, null, null, null, null, null);
-        RequestContext blankScope = new RequestContext(null, null, "   ", null, null, null);
-        RequestContext validScope = new RequestContext(null, null, "booking:read", null, null, null);
-
-        assertThat(nullScope.hasScope("booking:read")).isFalse();
-        assertThat(blankScope.hasScope("booking:read")).isFalse();
-        assertThat(validScope.hasScope(null)).isFalse();
-        assertThat(validScope.hasScope("")).isFalse();
-        assertThat(validScope.hasScope("   ")).isFalse();
+        assertThatThrownBy(() -> context.profiles().add(PROFILE_MONITOR))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 }

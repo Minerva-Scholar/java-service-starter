@@ -1,12 +1,15 @@
 package org.minervascholar.starter.testing;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.minervascholar.starter.testing.ProblemResultMatchers.problem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.minervascholar.starter.web.DomainException;
 import org.minervascholar.starter.web.RequestContext;
@@ -23,10 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
 
-    private static final String SCOPES_ENDPOINT = "/support/scopes";
+    private static final String PROFILES_ENDPOINT = "/support/profiles";
     private static final String ECHO_ENDPOINT = "/support/echo";
     private static final String MISSING_ITEM_ENDPOINT = "/support/items/{id}";
-    private static final String SCOPE_READ = "support:read";
+    private static final String PROFILE_STUDENT = "profile:student";
+    private static final String PROFILE_MONITOR = "profile:academic:monitor";
     private static final String ECHO_NAME = "Minerva";
     private static final long MISSING_ITEM_ID = 42L;
     private static final String TYPE_ITEM_NOT_FOUND = "item-not-found";
@@ -41,10 +45,17 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
     }
 
     @Test
-    void sendsGatewayScopeHeader() throws Exception {
-        mockMvc.perform(get(SCOPES_ENDPOINT).headers(scopeHeaders(SCOPE_READ)))
+    void sendsGatewayProfilesHeader() throws Exception {
+        mockMvc.perform(get(PROFILES_ENDPOINT).headers(profileHeaders(PROFILE_STUDENT, PROFILE_MONITOR)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.scope").value(SCOPE_READ));
+                .andExpect(jsonPath("$.profiles", contains(PROFILE_STUDENT, PROFILE_MONITOR)));
+    }
+
+    @Test
+    void sendsEmptyProfilesHeaderWhenUserHasNoProfile() throws Exception {
+        mockMvc.perform(get(PROFILES_ENDPOINT).headers(profileHeaders()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.profiles", empty()));
     }
 
     @Test
@@ -72,7 +83,7 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
     record EchoPayload(String name) {
     }
 
-    record ScopeResponse(String scope) {
+    record ProfilesResponse(List<String> profiles) {
     }
 
     static class ItemNotFoundException extends DomainException {
@@ -85,9 +96,9 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
     @RestController
     static class SupportController {
 
-        @GetMapping(SCOPES_ENDPOINT)
-        ScopeResponse scopes(RequestContext context) {
-            return new ScopeResponse(context.userScope());
+        @GetMapping(PROFILES_ENDPOINT)
+        ProfilesResponse profiles(RequestContext context) {
+            return new ProfilesResponse(context.profiles());
         }
 
         @PostMapping(ECHO_ENDPOINT)

@@ -1,23 +1,19 @@
 package org.minervascholar.starter.web;
 
-import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 public record RequestContext(
         String userId,
         String userEmail,
-        String userScope,
         String tenantId,
         String accountType,
+        List<String> profiles,
         String requestId
 ) {
 
-    public boolean hasScope(String scope) {
-        if (userScope == null || userScope.isBlank() || scope == null || scope.isBlank()) {
-            return false;
-        }
-        return Arrays.stream(userScope.trim().split("\\s+"))
-                .anyMatch(scope::equals);
+    public RequestContext {
+        profiles = profiles == null ? null : List.copyOf(profiles);
     }
 
     public UUID requireUserIdAsUuid() {

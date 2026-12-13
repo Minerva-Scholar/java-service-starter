@@ -1,5 +1,6 @@
 package org.minervascholar.starter.testing;
 
+import java.util.List;
 import org.minervascholar.starter.web.RequestContextExtractor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -22,7 +23,7 @@ public abstract class AbstractPostgresIntegrationTest {
     protected static final String HEADER_USER_EMAIL = RequestContextExtractor.HEADER_USER_EMAIL;
     protected static final String HEADER_TENANT_ID = RequestContextExtractor.HEADER_TENANT_ID;
     protected static final String HEADER_ACCOUNT_TYPE = RequestContextExtractor.HEADER_ACCOUNT_TYPE;
-    protected static final String HEADER_USER_SCOPE = RequestContextExtractor.HEADER_USER_SCOPE;
+    protected static final String HEADER_USER_PROFILES = RequestContextExtractor.HEADER_USER_PROFILES;
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(POSTGRES_IMAGE);
 
@@ -51,19 +52,21 @@ public abstract class AbstractPostgresIntegrationTest {
             String email,
             String tenantId,
             String accountType,
-            String scope
+            List<String> profiles
     ) {
         HttpHeaders headers = new HttpHeaders();
         addIfPresent(headers, HEADER_USER_ID, userId);
         addIfPresent(headers, HEADER_USER_EMAIL, email);
         addIfPresent(headers, HEADER_TENANT_ID, tenantId);
         addIfPresent(headers, HEADER_ACCOUNT_TYPE, accountType);
-        addIfPresent(headers, HEADER_USER_SCOPE, scope);
+        if (profiles != null) {
+            headers.add(HEADER_USER_PROFILES, String.join(" ", profiles));
+        }
         return headers;
     }
 
-    protected HttpHeaders scopeHeaders(String scope) {
-        return gatewayHeaders(null, null, null, null, scope);
+    protected HttpHeaders profileHeaders(String... profiles) {
+        return gatewayHeaders(null, null, null, null, List.of(profiles));
     }
 
     protected String toJson(Object value) {
