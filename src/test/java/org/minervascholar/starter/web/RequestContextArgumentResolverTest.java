@@ -26,6 +26,8 @@ import org.springframework.web.bind.annotation.RestController;
 class RequestContextArgumentResolverTest {
 
     private static final String ENDPOINT = "/test/me";
+    private static final String REQUEST_ID_ENDPOINT = "/test/request-id";
+    private static final String REQUEST_ID = "req-789";
     private static final UUID VALID_USER_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
     private static final String INVALID_USER_ID = "not-a-uuid";
     private static final String USER_EMAIL = "ada@minerva.edu";
@@ -64,6 +66,14 @@ class RequestContextArgumentResolverTest {
                 .andExpect(jsonPath("$.detail", not(emptyOrNullString())));
     }
 
+    @Test
+    void resolvesContextWithoutUserHeadersWhenOnlyRequestIdIsRead() throws Exception {
+        mockMvc.perform(get(REQUEST_ID_ENDPOINT)
+                        .header(RequestContextExtractor.HEADER_REQUEST_ID, REQUEST_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.requestId", is(REQUEST_ID)));
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     static class TestApplication {
@@ -76,8 +86,13 @@ class RequestContextArgumentResolverTest {
         Map<String, String> me(RequestContext context) {
             return Map.of(
                     "userId", context.requireUserIdAsUuid().toString(),
-                    "email", context.userEmail() != null ? context.userEmail() : ""
+                    "email", context.userEmail()
             );
+        }
+
+        @GetMapping(REQUEST_ID_ENDPOINT)
+        Map<String, String> requestId(RequestContext context) {
+            return Map.of("requestId", context.requestId());
         }
     }
 }

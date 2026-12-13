@@ -8,7 +8,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplicat
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
-import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 @AutoConfiguration
@@ -29,12 +28,6 @@ public class MinervaServiceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public RequireScopeInterceptor requireScopeInterceptor(RequestContextExtractor requestContextExtractor) {
-        return new RequireScopeInterceptor(requestContextExtractor);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
     public RequestContextArgumentResolver requestContextArgumentResolver(
             RequestContextExtractor requestContextExtractor
     ) {
@@ -43,8 +36,8 @@ public class MinervaServiceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ObservabilityContextFilter observabilityContextFilter(RequestContextExtractor requestContextExtractor) {
-        return new ObservabilityContextFilter(requestContextExtractor);
+    public ObservabilityContextFilter observabilityContextFilter() {
+        return new ObservabilityContextFilter();
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -59,16 +52,8 @@ public class MinervaServiceAutoConfiguration {
     }
 
     @Bean
-    public WebMvcConfigurer minervaWebMvcConfigurer(
-            RequireScopeInterceptor requireScopeInterceptor,
-            RequestContextArgumentResolver requestContextArgumentResolver
-    ) {
+    public WebMvcConfigurer minervaWebMvcConfigurer(RequestContextArgumentResolver requestContextArgumentResolver) {
         return new WebMvcConfigurer() {
-            @Override
-            public void addInterceptors(InterceptorRegistry registry) {
-                registry.addInterceptor(requireScopeInterceptor);
-            }
-
             @Override
             public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
                 resolvers.add(requestContextArgumentResolver);

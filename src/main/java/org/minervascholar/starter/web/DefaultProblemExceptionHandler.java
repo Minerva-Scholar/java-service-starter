@@ -63,16 +63,6 @@ public class DefaultProblemExceptionHandler {
         );
     }
 
-    @ExceptionHandler(ForbiddenScopeException.class)
-    public ProblemDetail handleForbiddenScope(ForbiddenScopeException exception) {
-        return ProblemDetails.of(
-                HttpStatus.FORBIDDEN,
-                "forbidden",
-                "Forbidden",
-                exception.getMessage()
-        );
-    }
-
     @ExceptionHandler(NoResourceFoundException.class)
     public ProblemDetail handleNoResourceFound(NoResourceFoundException exception) {
         return ProblemDetails.of(

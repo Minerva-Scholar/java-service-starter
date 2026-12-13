@@ -16,6 +16,7 @@ public class OpenApiEnvironmentPostProcessor implements EnvironmentPostProcessor
     public static final String DEV_PROFILE = "dev";
     public static final String API_VERSIONS_PROPERTY = "minerva.openapi.api-versions";
     public static final String DEFAULT_API_VERSIONS = "v1";
+    public static final String API_DOCS_ENABLED_PROPERTY = "springdoc.api-docs.enabled";
 
     private static final String PROPERTY_SOURCE_NAME = "minervaOpenApiDefaults";
     private static final String APPLICATION_NAME_PROPERTY = "spring.application.name";
@@ -27,7 +28,7 @@ public class OpenApiEnvironmentPostProcessor implements EnvironmentPostProcessor
                 && Arrays.asList(environment.getActiveProfiles()).contains(DEV_PROFILE);
 
         Map<String, Object> defaults = new LinkedHashMap<>();
-        defaults.put("springdoc.api-docs.enabled", enabled);
+        defaults.put(API_DOCS_ENABLED_PROPERTY, enabled);
         defaults.put("springdoc.swagger-ui.enabled", enabled);
         if (enabled) {
             defaults.put("springdoc.api-docs.path", "/" + service + "/docs/openapi");
