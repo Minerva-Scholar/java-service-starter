@@ -19,11 +19,6 @@ public class ObservabilityContextFilter extends OncePerRequestFilter {
     public static final String SPAN_ATTR_REQUEST_ID = "http.request.id";
     public static final String SPAN_ATTR_USER_ID = "enduser.id";
 
-    private final RequestContextExtractor requestContextExtractor;
-
-    public ObservabilityContextFilter(RequestContextExtractor requestContextExtractor) {
-        this.requestContextExtractor = requestContextExtractor;
-    }
 
     @Override
     protected void doFilterInternal(
@@ -31,20 +26,19 @@ public class ObservabilityContextFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain
     ) throws ServletException, IOException {
-        RequestContext context = requestContextExtractor.extract(request);
+        String requestId = trimmedHeader(request, RequestContextExtractor.HEADER_REQUEST_ID);
+        String userId = trimmedHeader(request, RequestContextExtractor.HEADER_USER_ID);
         String previousRequestId = MDC.get(MDC_REQUEST_ID);
         String previousUserId = MDC.get(MDC_USER_ID);
         Span currentSpan = Span.current();
 
         try {
-            if (isPresent(context.requestId())) {
-                String requestId = context.requestId().trim();
+            if (requestId != null) {
                 MDC.put(MDC_REQUEST_ID, requestId);
                 currentSpan.setAttribute(SPAN_ATTR_REQUEST_ID, requestId);
                 response.setHeader(RequestContextExtractor.HEADER_REQUEST_ID, requestId);
             }
-            if (isPresent(context.userId())) {
-                String userId = context.userId().trim();
+            if (userId != null) {
                 MDC.put(MDC_USER_ID, userId);
                 currentSpan.setAttribute(SPAN_ATTR_USER_ID, userId);
             }
@@ -55,8 +49,9 @@ public class ObservabilityContextFilter extends OncePerRequestFilter {
         }
     }
 
-    private boolean isPresent(String value) {
-        return value != null && !value.isBlank();
+    private static String trimmedHeader(HttpServletRequest request, String name) {
+        String value = request.getHeader(name);
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private void restoreMdc(String key, String previousValue) {

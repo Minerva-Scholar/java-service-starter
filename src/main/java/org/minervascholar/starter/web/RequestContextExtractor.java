@@ -16,13 +16,18 @@ public class RequestContextExtractor {
 
     public RequestContext extract(HttpServletRequest request) {
         return new RequestContext(
-                request.getHeader(HEADER_USER_ID),
-                request.getHeader(HEADER_USER_EMAIL),
-                request.getHeader(HEADER_TENANT_ID),
-                request.getHeader(HEADER_ACCOUNT_TYPE),
+                header(request, HEADER_USER_ID),
+                header(request, HEADER_USER_EMAIL),
+                header(request, HEADER_TENANT_ID),
+                header(request, HEADER_ACCOUNT_TYPE),
                 profiles(request.getHeader(HEADER_USER_PROFILES)),
-                request.getHeader(HEADER_REQUEST_ID)
+                header(request, HEADER_REQUEST_ID)
         );
+    }
+
+    private static String header(HttpServletRequest request, String name) {
+        String value = request.getHeader(name);
+        return StringUtils.hasText(value) ? value.trim() : null;
     }
 
     private static List<String> profiles(String header) {
