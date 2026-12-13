@@ -24,7 +24,6 @@ class MinervaServiceAutoConfigurationTest {
         webContextRunner.run(context -> {
             assertThat(context).hasSingleBean(RequestContextExtractor.class);
             assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
-            assertThat(context).hasSingleBean(RequireScopeInterceptor.class);
         });
     }
 
@@ -35,13 +34,10 @@ class MinervaServiceAutoConfigurationTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(RequestContextExtractor.class);
                     assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
-                    assertThat(context).hasSingleBean(RequireScopeInterceptor.class);
                     assertThat(context.getBean(RequestContextExtractor.class))
                             .isInstanceOf(CustomRequestContextExtractor.class);
                     assertThat(context.getBean(DefaultProblemExceptionHandler.class))
                             .isInstanceOf(CustomProblemExceptionHandler.class);
-                    assertThat(context.getBean(RequireScopeInterceptor.class))
-                            .isInstanceOf(CustomRequireScopeInterceptor.class);
                 });
     }
 
@@ -66,7 +62,6 @@ class MinervaServiceAutoConfigurationTest {
         nonWebContextRunner.run(context -> {
             assertThat(context).doesNotHaveBean(RequestContextExtractor.class);
             assertThat(context).doesNotHaveBean(DefaultProblemExceptionHandler.class);
-            assertThat(context).doesNotHaveBean(RequireScopeInterceptor.class);
         });
     }
 
@@ -82,23 +77,11 @@ class MinervaServiceAutoConfigurationTest {
         DefaultProblemExceptionHandler customProblemExceptionHandler() {
             return new CustomProblemExceptionHandler();
         }
-
-        @Bean
-        RequireScopeInterceptor customRequireScopeInterceptor(RequestContextExtractor extractor) {
-            return new CustomRequireScopeInterceptor(extractor);
-        }
     }
 
     static class CustomRequestContextExtractor extends RequestContextExtractor {
     }
 
     static class CustomProblemExceptionHandler extends DefaultProblemExceptionHandler {
-    }
-
-    static class CustomRequireScopeInterceptor extends RequireScopeInterceptor {
-
-        CustomRequireScopeInterceptor(RequestContextExtractor requestContextExtractor) {
-            super(requestContextExtractor);
-        }
     }
 }
