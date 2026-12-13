@@ -32,8 +32,8 @@ public class OpenApiAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public RequireScopeOperationCustomizer requireScopeOperationCustomizer() {
-        return new RequireScopeOperationCustomizer();
+    public EndpointAccessOperationCustomizer endpointAccessOperationCustomizer() {
+        return new EndpointAccessOperationCustomizer();
     }
 
     public static class PlatformOpenApiCustomizer implements GlobalOpenApiCustomizer {
