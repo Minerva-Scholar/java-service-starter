@@ -9,7 +9,6 @@ public class RequestContextExtractor {
 
     public static final String HEADER_USER_ID = "X-User-Id";
     public static final String HEADER_USER_EMAIL = "X-User-Email";
-    public static final String HEADER_TENANT_ID = "X-Tenant-Id";
     public static final String HEADER_ACCOUNT_TYPE = "X-Account-Type";
     public static final String HEADER_USER_PROFILES = "X-User-Profiles";
     public static final String HEADER_REQUEST_ID = "X-Request-Id";
@@ -18,7 +17,6 @@ public class RequestContextExtractor {
         return new RequestContext(
                 header(request, HEADER_USER_ID),
                 header(request, HEADER_USER_EMAIL),
-                header(request, HEADER_TENANT_ID),
                 header(request, HEADER_ACCOUNT_TYPE),
                 profiles(request.getHeader(HEADER_USER_PROFILES)),
                 header(request, HEADER_REQUEST_ID)
