@@ -33,7 +33,6 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
     private static final String IDENTITY_ENDPOINT = "/support/identity";
     private static final UUID CUSTOM_USER_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
     private static final String CUSTOM_USER_EMAIL = "ada@minerva.test";
-    private static final String CUSTOM_TENANT_ID = "minerva-campus-2";
     private static final String CUSTOM_ACCOUNT_TYPE = "STAFF";
     private static final String ECHO_ENDPOINT = "/support/echo";
     private static final String MISSING_ITEM_ENDPOINT = "/support/items/{id}";
@@ -72,27 +71,24 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(TEST_USER_ID.toString()))
                 .andExpect(jsonPath("$.email").value(TEST_USER_EMAIL))
-                .andExpect(jsonPath("$.tenantId").value(TEST_TENANT_ID))
                 .andExpect(jsonPath("$.accountType").value(TEST_ACCOUNT_TYPE))
                 .andExpect(jsonPath("$.profiles", empty()));
     }
 
     @Test
-    void sendsGivenTenantAndAccountType() throws Exception {
+    void sendsGivenAccountType() throws Exception {
         mockMvc.perform(get(IDENTITY_ENDPOINT)
-                        .headers(authenticatedHeaders(CUSTOM_USER_ID, CUSTOM_USER_EMAIL, CUSTOM_TENANT_ID, CUSTOM_ACCOUNT_TYPE)))
+                        .headers(authenticatedHeaders(CUSTOM_USER_ID, CUSTOM_USER_EMAIL, CUSTOM_ACCOUNT_TYPE)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tenantId").value(CUSTOM_TENANT_ID))
                 .andExpect(jsonPath("$.accountType").value(CUSTOM_ACCOUNT_TYPE));
     }
 
     @Test
-    void omitsTenantAndAccountTypeWhenNullLikeTechnicalAccount() throws Exception {
+    void omitsAccountTypeWhenNullLikeTechnicalAccount() throws Exception {
         mockMvc.perform(get(IDENTITY_ENDPOINT)
-                        .headers(authenticatedHeaders(CUSTOM_USER_ID, CUSTOM_USER_EMAIL, null, null)))
+                        .headers(authenticatedHeaders(CUSTOM_USER_ID, CUSTOM_USER_EMAIL, null)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userId").value(CUSTOM_USER_ID.toString()))
-                .andExpect(jsonPath("$.tenantId").doesNotExist())
                 .andExpect(jsonPath("$.accountType").doesNotExist());
     }
 
@@ -140,7 +136,7 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
     record ProfilesResponse(List<String> profiles) {
     }
 
-    record IdentityResponse(UUID userId, String email, List<String> profiles, String tenantId, String accountType) {
+    record IdentityResponse(UUID userId, String email, List<String> profiles, String accountType) {
     }
 
     static class ItemNotFoundException extends DomainException {
@@ -164,7 +160,6 @@ class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
                     context.requireUserIdAsUuid(),
                     context.userEmail(),
                     context.profiles(),
-                    context.tenantId().orElse(null),
                     context.accountType().orElse(null));
         }
 
