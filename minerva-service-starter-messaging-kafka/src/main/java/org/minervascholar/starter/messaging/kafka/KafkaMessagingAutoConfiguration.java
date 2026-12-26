@@ -1,0 +1,28 @@
+package org.minervascholar.starter.messaging.kafka;
+
+import org.minervascholar.starter.messaging.MessagingAutoConfiguration;
+import org.minervascholar.starter.messaging.MessagingProperties;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.kafka.core.KafkaAdmin;
+import org.springframework.kafka.core.ProducerFactory;
+
+@AutoConfiguration(after = {KafkaAutoConfiguration.class, MessagingAutoConfiguration.class})
+public class KafkaMessagingAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public KafkaConnection kafkaConnection(
+            ProducerFactory<?, ?> producerFactory,
+            KafkaAdmin kafkaAdmin,
+            MessagingProperties properties
+    ) {
+        return new KafkaConnection(
+                producerFactory.getConfigurationProperties(),
+                kafkaAdmin.getConfigurationProperties(),
+                properties.publishTimeout()
+        );
+    }
+}
