@@ -16,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -51,6 +52,20 @@ public class DefaultProblemExceptionHandler {
                 exception.title(),
                 exception.getMessage()
         );
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ProblemDetail handleServiceUnavailable(ServiceUnavailableException exception) {
+        return DependencyProblems.serviceUnavailable(exception);
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ProblemDetail handleOutboundCall(RestClientException exception) {
+        return switch (OutboundCallFailure.of(exception)) {
+            case NOT_CONNECTED -> DependencyProblems.serviceUnavailable(exception);
+            case READ_TIMEOUT -> DependencyProblems.gatewayTimeout(exception);
+            case OTHER -> handleUnexpected(exception);
+        };
     }
 
     @ExceptionHandler(UnauthorizedException.class)

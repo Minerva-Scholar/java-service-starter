@@ -1,5 +1,6 @@
 package org.minervascholar.starter.web;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.blankOrNullString;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -13,9 +14,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,6 +34,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@ExtendWith(OutputCaptureExtension.class)
 @WebMvcTest(DefaultProblemExceptionHandlerTest.FaultyController.class)
 @Import(DefaultProblemExceptionHandlerTest.FaultyController.class)
 class DefaultProblemExceptionHandlerTest {
@@ -43,6 +48,7 @@ class DefaultProblemExceptionHandlerTest {
     private static final String UNKNOWN_ENDPOINT = BASE_PATH + "/does-not-exist";
     private static final String DOMAIN_ENDPOINT = BASE_PATH + "/domain";
     private static final String DATA_INTEGRITY_ENDPOINT = BASE_PATH + "/data-integrity";
+    private static final String SERVICE_UNAVAILABLE_ENDPOINT = BASE_PATH + "/service-unavailable";
 
     private static final String TYPE_VALIDATION_ERROR = "validation-error";
     private static final String TYPE_INVALID_ARGUMENT = "invalid-argument";
@@ -52,6 +58,7 @@ class DefaultProblemExceptionHandlerTest {
     private static final String TYPE_BAD_REQUEST = "bad-request";
     private static final String TYPE_UNSUPPORTED_MEDIA_TYPE = "unsupported-media-type";
     private static final String TYPE_CONFLICT = "conflict";
+    private static final String TYPE_SERVICE_UNAVAILABLE = "service-unavailable";
     private static final String TYPE_ENROLLMENT_CLOSED = "enrollment-closed";
     private static final String TITLE_ENROLLMENT_CLOSED = "Enrollment Closed";
     private static final String DETAIL_ENROLLMENT_CLOSED = "Enrollment for class 42 is closed.";
@@ -174,6 +181,18 @@ class DefaultProblemExceptionHandlerTest {
                 .andExpect(content().string(not(containsString(INTERNAL_CONSTRAINT_NAME))));
     }
 
+    @Test
+    void mapsServiceUnavailableExceptionWithoutLeakingCauseAndLogsIt(CapturedOutput output) throws Exception {
+        mockMvc.perform(get(SERVICE_UNAVAILABLE_ENDPOINT))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value(TYPE_SERVICE_UNAVAILABLE))
+                .andExpect(jsonPath("$.detail", not(blankOrNullString())))
+                .andExpect(content().string(not(containsString(SENSITIVE_INTERNAL_DETAIL))));
+
+        assertThat(output).contains(ServiceUnavailableException.class.getName(), SENSITIVE_INTERNAL_DETAIL);
+    }
+
     @SpringBootConfiguration
     @EnableAutoConfiguration
     static class TestApplication {
@@ -220,6 +239,11 @@ class DefaultProblemExceptionHandlerTest {
         @GetMapping("/data-integrity")
         void dataIntegrity() {
             throw new DataIntegrityViolationException("duplicate key violates " + INTERNAL_CONSTRAINT_NAME);
+        }
+
+        @GetMapping("/service-unavailable")
+        void serviceUnavailable() {
+            throw new ServiceUnavailableException(new IllegalStateException(SENSITIVE_INTERNAL_DETAIL));
         }
 
         @GetMapping("/unexpected")
