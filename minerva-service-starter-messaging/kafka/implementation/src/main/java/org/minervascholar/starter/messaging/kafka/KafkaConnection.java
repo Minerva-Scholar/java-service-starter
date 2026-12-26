@@ -96,7 +96,7 @@ public class KafkaConnection implements DisposableBean {
         return () -> Admin.create(adjusted);
     }
 
-    private static Map<String, Object> withConnectTimeout(Map<String, Object> config) {
+    static Map<String, Object> withConnectTimeout(Map<String, Object> config) {
         Map<String, Object> adjusted = new HashMap<>(config);
         adjusted.putIfAbsent(CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MS_CONFIG, CONNECT_TIMEOUT_MS);
         adjusted.putIfAbsent(CommonClientConfigs.SOCKET_CONNECTION_SETUP_TIMEOUT_MAX_MS_CONFIG, CONNECT_TIMEOUT_MS);

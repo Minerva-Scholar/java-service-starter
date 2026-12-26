@@ -9,16 +9,19 @@ import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.minervascholar.starter.messaging.Message;
+import org.minervascholar.starter.messaging.MessageConsumer;
 import org.minervascholar.starter.messaging.MessagePublisher;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.TopicDeclaration;
 import org.minervascholar.starter.web.ServiceUnavailableException;
+import org.springframework.context.ApplicationContext;
 import org.testcontainers.kafka.KafkaContainer;
 
 class MessagingOutageTest {
@@ -93,6 +96,38 @@ class MessagingOutageTest {
                 });
     }
 
+    @Test
+    void consumesWhenTheServerReturns() {
+        MessageTopic topic = MessageTopic.events(KafkaTestServer.uniqueName("affiliation"));
+        List<String> handled = new CopyOnWriteArrayList<>();
+        stopContainer();
+
+        KafkaTestServer.contextRunner(kafka.getBootstrapServers())
+                .withBean(TopicDeclaration.class, () -> TopicDeclaration.of(topic))
+                .withBean(MessageConsumer.class, () -> MessageConsumer.of(topic)
+                        .on(KafkaTestServer.eventType(topic, VERB), Text.class,
+                                message -> handled.add(message.payload().text())))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    startContainer();
+                    publishWhenPossible(context, topic, "first");
+                    await().atMost(RECOVERY_LIMIT).untilAsserted(() -> assertThat(handled).containsExactly("first"));
+
+                    stopContainer();
+                    startContainer();
+
+                    publishWhenPossible(context, topic, "second");
+                    await().atMost(RECOVERY_LIMIT).untilAsserted(() ->
+                            assertThat(handled).containsExactly("first", "second"));
+                });
+    }
+
+    private static void publishWhenPossible(ApplicationContext context, MessageTopic topic, String text) {
+        await().atMost(RECOVERY_LIMIT).ignoreExceptions().untilAsserted(() ->
+                context.getBean(MessagingAvailability.class).requireAvailable(topic));
+        context.getBean(MessagePublisher.class).publish(topic, message(topic, text));
+    }
+
     private static void assertUnavailable(ThrowingCallable call) {
         long startedAt = System.nanoTime();
         assertThatExceptionOfType(ServiceUnavailableException.class).isThrownBy(call);
@@ -127,5 +162,8 @@ class MessagingOutageTest {
         try (ServerSocket socket = new ServerSocket(0)) {
             return socket.getLocalPort();
         }
+    }
+
+    record Text(String text) {
     }
 }

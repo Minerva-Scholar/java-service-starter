@@ -10,10 +10,14 @@ import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.Config;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.MessagingAutoConfiguration;
 import org.minervascholar.starter.messaging.kafka.testing.KafkaMessagingTestServer;
@@ -98,6 +102,23 @@ final class KafkaTestServer {
                 consumer.poll(Duration.ofMillis(200)).forEach(records::add);
             }
             return records;
+        }
+    }
+
+    private static final int MAX_TEST_REQUEST_BYTES = 64 * 1024 * 1024;
+
+    static void send(String address, String topic, String key, byte[] body) throws Exception {
+        try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(
+                Map.of(
+                        "bootstrap.servers", address,
+                        "max.request.size", MAX_TEST_REQUEST_BYTES,
+                        "buffer.memory", (long) MAX_TEST_REQUEST_BYTES,
+                        "compression.type", "gzip"
+                ),
+                new StringSerializer(),
+                new ByteArraySerializer()
+        )) {
+            producer.send(new ProducerRecord<>(topic, key, body)).get();
         }
     }
 

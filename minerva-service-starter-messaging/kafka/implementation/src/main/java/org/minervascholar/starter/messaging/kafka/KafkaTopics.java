@@ -44,7 +44,7 @@ final class KafkaTopics {
         return ask(admin -> admin.describeTopics(List.of(topicName)).topicNameValues().get(topicName)).partitions().size();
     }
 
-    private Config config(String topicName) {
+    Config config(String topicName) {
         ConfigResource resource = resource(topicName);
         return ask(admin -> admin.describeConfigs(List.of(resource)).values().get(resource));
     }
