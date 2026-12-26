@@ -16,6 +16,7 @@
         <module>minerva-service-starter</module>
         <module>minerva-service-starter-messaging-core</module>
         <module>minerva-service-starter-messaging-kafka</module>
+        <module>minerva-service-starter-messaging</module>
     </modules>
 
     <properties>
