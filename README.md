@@ -7,6 +7,9 @@ Bibliotecas Spring Boot compartilhadas pelos microsserviços Java do projeto **M
 | Módulo (`org.minervascholar`) | Quem declara |
 | --- | --- |
 | `minerva-service-starter` | Todos os serviços |
+| `minerva-service-starter-messaging` | Só quem publica ou consome mensagens. Não tem código: traz a API e, só em execução, a ferramenta de mensageria |
+| `minerva-service-starter-messaging-core` | Nenhum serviço diretamente. É a API usada pelo código dos serviços, igual em qualquer ferramenta |
+| `minerva-service-starter-messaging-kafka` | Nenhum serviço diretamente. É a implementação da API no Kafka |
 
 Os módulos saem na mesma release, sempre com a mesma versão. O `minerva-service-starter-parent` guarda a configuração comum do build e não é declarado pelos serviços.
 
@@ -54,6 +57,47 @@ Auto-configuração ativada automaticamente em aplicações web Servlet (`META-I
 
 Todos os beans são registrados com `@ConditionalOnMissingBean` e podem ser substituídos pelo serviço consumidor. Um serviço com banco que queira o próprio handler padrão de erros estende o `DatabaseProblemExceptionHandler`, e não o `DefaultProblemExceptionHandler`, para manter o `503` das falhas de conexão.
 
+## O que o `minerva-service-starter-messaging` fornece
+
+As regras estão em [Mensageria](https://minerva-scholar.github.io/platform-docs/engineering/messaging/). Por enquanto, o módulo cobre a declaração de tópicos e a publicação direta, para operações que não mudam o banco. O código do serviço usa só o pacote `org.minervascholar.starter.messaging` e, fora dos testes, não compila contra a ferramenta, que pode ser trocada sem mudar esse código.
+
+```java
+public static final MessageTopic TOPIC = MessageTopic.events("people.affiliation.v1");
+
+@Bean
+TopicDeclaration affiliationTopic() {
+    return TopicDeclaration.of(TOPIC);
+}
+
+messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", personId, payload));
+```
+
+- **Tópico (`MessageTopic`):** `events(...)` ou `commands(...)`, com o nome no formato `<service>.<entity>.v<N>`. Quem publica e quem consome usam o mesmo.
+- **Declaração (`TopicDeclaration`):** um bean, só no serviço dono do contrato.
+    - **`withParallelism(...)`:** quantas instâncias de um serviço leem o tópico ao mesmo tempo, sem perder a ordem por chave. O padrão é 3.
+    - **`withRetention(...)`:** por quanto tempo, no mínimo, uma mensagem pode esperar para ser consumida. O padrão é 7 dias.
+    - **Criação:** ocorre em segundo plano e é repetida até conseguir, sem impedir a subida do serviço. Dois beans para o mesmo tópico impedem a subida.
+- **Mensagem (`Message`):** `Message.of(eventType, key, payload)` gera o `eventId` e usa o momento atual como `occurredAt`, que muda com `withOccurredAt(...)`. `withKey(...)` e `withPayload(...)` mantêm o `eventId`, para publicar a mesma mensagem em duas versões de um tópico. O `producer` é o `spring.application.name`, e o `correlationId`, o `requestId` da requisição em andamento, ou um novo sem ela.
+- **Publicação direta (`MessagePublisher`):** só termina quando a mensageria confirma que guardou a mensagem. As mensagens de uma chave mantêm a ordem em que foram publicadas. Dentro de uma transação de banco, lança `IllegalStateException`.
+    - **`InvalidMessageException`:** falta um campo, o `eventType` não é do tópico, o `payload` não é um objeto JSON ou a mensagem passa de 1.000.000 bytes. É um erro do código, e a resposta é `500`.
+    - **`ServiceUnavailableException` (`503`):** a mensageria está fora do ar, não confirmou a tempo ou o tópico não existe. O starter para de tentar antes de responder, mas a mensageria ainda pode ter guardado uma mensagem cuja confirmação se perdeu.
+- **Verificação (`MessagingAvailability`):** `requireAvailable(topic)` lança a mesma `ServiceUnavailableException` quando o tópico não existe ou não está em condições de aceitar mensagens. Serve para responder antes de começar uma operação que depende da publicação. A espera máxima é de 2 segundos.
+
+| Propriedade | Padrão | Efeito |
+| --- | --- | --- |
+| `minerva.messaging.topic-prefix` | vazio | Separa as instalações que dividem um servidor. Com `insta`, o tópico `people.affiliation.v1` é `insta.people.affiliation.v1` no servidor. O nome no código e nas mensagens não muda. Aceita letras minúsculas, números e hífen |
+| `minerva.messaging.publish-timeout` | `5s` | Tempo máximo da publicação direta, com mínimo de 1 segundo |
+
+### Com o Kafka
+
+- **Conexão:** o endereço e as credenciais vêm das propriedades `spring.kafka.*` do Spring, passadas por variáveis de ambiente, como `SPRING_KAFKA_BOOTSTRAP_SERVERS`. O `application.yaml` do serviço não cita o Kafka, e o serviço não declara beans próprios de `ProducerFactory` nem de `KafkaAdmin`, que mudariam o servidor de destino.
+- **Garantias:** a confirmação por todas as réplicas em sincronia, o produtor idempotente e a partição escolhida pela chave são fixos.
+- **Tópicos:** a criação é repetida a cada 5 segundos. O paralelismo é o número de partições. A retenção define `retention.ms`, a remoção por tempo (`cleanup.policy`), blocos curtos (`segment.ms`), para que as mensagens vencidas saiam perto do prazo, e nenhum limite de tamanho (`retention.bytes`), que as apagaria antes. Em um tópico que já existe, essas configurações são ajustadas e as partições são mantidas, com um aviso no log quando a quantidade é diferente do paralelismo declarado.
+- **Tamanho das mensagens:** o limite de 1.000.000 bytes fica abaixo do padrão do Kafka (1 MiB). Um servidor com limite menor recusa a mensagem, e a resposta também é `500`.
+- **Falha em uma publicação:** o produtor é trocado por um novo, e as publicações em andamento no mesmo instante também recebem `503`.
+- **Permissões:** a credencial do serviço precisa publicar nos tópicos que ele usa e consultar os tópicos e a configuração deles. A do dono de um tópico precisa também criá-lo e alterar a configuração dele.
+- **Desligar:** `spring.autoconfigure.exclude` com `org.minervascholar.starter.messaging.kafka.KafkaMessagingAutoConfiguration`. Sem outra ferramenta no lugar, o serviço não sobe.
+
 ## Apoio a testes
 
 O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos serviços. As dependências dele são opcionais no starter e já fazem parte do escopo de teste dos serviços (`spring-boot-starter-test`, `spring-boot-starter-webmvc-test`, `testcontainers-postgresql` e `spring-jdbc`):
@@ -65,11 +109,14 @@ O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos ser
 
 - `pom.xml`: configuração comum do build e lista dos módulos.
 - `minerva-service-starter/`: auto-configuração e utilitários web compartilhados (`web/`), política de acesso (`access/`), padrão do pool de conexões (`database/`), clients HTTP (`client/`), documentação OpenAPI (`openapi/`) e apoio a testes dos serviços (`testing/`).
+- `minerva-service-starter-messaging/`: só o `pom.xml` declarado pelos serviços, que reúne os dois módulos seguintes.
+- `minerva-service-starter-messaging-core/`: API de mensageria, envelope e validações.
+- `minerva-service-starter-messaging-kafka/`: implementação da API no Kafka.
 - `.github/workflows/`: pipelines de CI (`ci.yml`) e publicação de pacote no GitHub Packages (`release.yml`).
 
 ## Uso local
 
-Os testes usam containers do PostgreSQL e precisam de um daemon Docker ativo. Para compilar, executar os testes e instalar no repositório Maven local (`~/.m2`):
+Os testes usam containers do PostgreSQL e do Kafka e precisam de um daemon Docker ativo. Para compilar, executar os testes e instalar no repositório Maven local (`~/.m2`):
 
 ```bash
 ./mvnw install
