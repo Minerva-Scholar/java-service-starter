@@ -2,6 +2,7 @@ package org.minervascholar.starter.messaging.kafka;
 
 import org.minervascholar.starter.messaging.MessageTransport;
 import org.minervascholar.starter.messaging.MessagingAutoConfiguration;
+import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.MessagingProperties;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
@@ -33,6 +34,12 @@ public class KafkaMessagingAutoConfiguration {
     @ConditionalOnMissingBean
     public MessageTransport messageTransport(KafkaConnection connection, TopicNames topicNames) {
         return new KafkaMessageTransport(connection, topicNames);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MessagingAvailability messagingAvailability(KafkaConnection connection, TopicNames topicNames) {
+        return new KafkaMessagingAvailability(connection, topicNames);
     }
 
     @Bean

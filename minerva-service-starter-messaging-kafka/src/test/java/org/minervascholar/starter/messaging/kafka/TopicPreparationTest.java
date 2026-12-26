@@ -1,6 +1,7 @@
 package org.minervascholar.starter.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -14,7 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.minervascholar.starter.messaging.Message;
 import org.minervascholar.starter.messaging.MessagePublisher;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.TopicDeclaration;
+import org.minervascholar.starter.web.ServiceUnavailableException;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class TopicPreparationTest {
@@ -94,6 +97,26 @@ class TopicPreparationTest {
                 publish(context.getBean(MessagePublisher.class));
                 return KafkaTestServer.firstOffset(KafkaTestServer.address(), topic.name()) > 0;
             });
+        });
+    }
+
+    @Test
+    void verifiesThatTheTopicAcceptsMessages() throws Exception {
+        MessageTopic missing = MessageTopic.events(KafkaTestServer.uniqueName("missing"));
+        MessageTopic withoutReplicas = MessageTopic.events(KafkaTestServer.uniqueName("replicas"));
+        admin.createTopics(List.of(new NewTopic(withoutReplicas.name(), 1, ONE_REPLICA)
+                .configs(Map.of(TopicConfig.MIN_IN_SYNC_REPLICAS_CONFIG, "2")))).all().get();
+
+        declaring(TopicDeclaration.of(topic)).run(context -> {
+            awaitTopic(topic.name());
+            MessagingAvailability availability = context.getBean(MessagingAvailability.class);
+
+            availability.requireAvailable(topic);
+            for (MessageTopic unavailable : List.of(missing, withoutReplicas)) {
+                assertThatExceptionOfType(ServiceUnavailableException.class)
+                        .isThrownBy(() -> availability.requireAvailable(unavailable));
+            }
+            assertThat(KafkaTestServer.exists(admin, missing.name())).isFalse();
         });
     }
 

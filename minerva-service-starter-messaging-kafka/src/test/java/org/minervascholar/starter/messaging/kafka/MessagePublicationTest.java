@@ -21,6 +21,7 @@ import org.minervascholar.starter.messaging.EnvelopeSerializer;
 import org.minervascholar.starter.messaging.Message;
 import org.minervascholar.starter.messaging.MessagePublisher;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.TopicDeclaration;
 import org.minervascholar.starter.web.RequestIdFilter;
 import org.minervascholar.starter.web.ServiceUnavailableException;
@@ -137,6 +138,7 @@ class MessagePublicationTest {
                 .getPropertySources()
                 .addFirst(new SystemEnvironmentPropertySource("test-systemEnvironment", variables))), context -> {
             publisher(context).publish(topic, message("7", 1));
+            context.getBean(MessagingAvailability.class).requireAvailable(topic);
 
             assertThat(read()).hasSize(1);
         });
@@ -146,6 +148,7 @@ class MessagePublicationTest {
     void publishesWithOneOfTheAddressesUnreachable() {
         run(KafkaTestServer.contextRunner(UNREACHABLE_ADDRESS + "," + KafkaTestServer.address()), context -> {
             publisher(context).publish(topic, message("7", 1));
+            context.getBean(MessagingAvailability.class).requireAvailable(topic);
 
             assertThat(read()).hasSize(1);
         });
