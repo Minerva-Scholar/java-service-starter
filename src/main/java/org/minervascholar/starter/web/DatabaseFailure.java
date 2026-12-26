@@ -1,12 +1,16 @@
 package org.minervascholar.starter.web;
 
+import java.net.SocketTimeoutException;
 import java.sql.SQLException;
+import java.sql.SQLTransientConnectionException;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.springframework.transaction.TransactionSystemException;
 
 final class DatabaseFailure {
 
     private static final String CONNECTION_EXCEPTION_CLASS = "08";
+    private static final String CONNECTION_NOT_ESTABLISHED_STATE = "08001";
     private static final String PROGRAM_LIMIT_EXCEEDED_CLASS = "54";
     private static final Set<String> SERVER_SHUTDOWN_STATES = Set.of("57P01", "57P02", "57P03");
     private static final String CLOSED_CONNECTION_MESSAGE = "Connection is closed";
@@ -14,8 +18,24 @@ final class DatabaseFailure {
     private DatabaseFailure() {
     }
 
+    // Sem conexão livre no pool ou falha ao conectar, a operação não chegou a ser enviada, mesmo que a causa seja o tempo.
+    static boolean isReadTimeout(Throwable exception) {
+        if (exception instanceof TransactionSystemException failure && isReadTimeout(failure.getApplicationException())) {
+            return true;
+        }
+        return !hasSqlCause(exception, SQLTransientConnectionException.class::isInstance)
+                && hasSqlCause(exception, cause -> cause.getCause() instanceof SocketTimeoutException
+                        && !CONNECTION_NOT_ESTABLISHED_STATE.equals(cause.getSQLState()));
+    }
+
+    // O Hikari informa a conexão que ele já descartou só pela mensagem, sem SQLState.
+    static boolean isDiscardedConnection(Throwable exception) {
+        return hasSqlCause(exception, cause ->
+                cause.getSQLState() == null && CLOSED_CONNECTION_MESSAGE.equals(cause.getMessage()));
+    }
+
     static boolean isLostConnection(Throwable exception) {
-        return hasSqlCause(exception, DatabaseFailure::reportsLostConnection);
+        return isDiscardedConnection(exception) || hasSqlCause(exception, DatabaseFailure::reportsLostConnection);
     }
 
     static boolean isProgramLimitExceeded(Throwable exception) {
@@ -34,10 +54,7 @@ final class DatabaseFailure {
 
     private static boolean reportsLostConnection(SQLException exception) {
         String state = exception.getSQLState();
-        if (state == null) {
-            // O Hikari informa a conexão que ele já descartou só pela mensagem, sem SQLState.
-            return CLOSED_CONNECTION_MESSAGE.equals(exception.getMessage());
-        }
-        return state.startsWith(CONNECTION_EXCEPTION_CLASS) || SERVER_SHUTDOWN_STATES.contains(state);
+        return state != null
+                && (state.startsWith(CONNECTION_EXCEPTION_CLASS) || SERVER_SHUTDOWN_STATES.contains(state));
     }
 }

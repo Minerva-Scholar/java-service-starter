@@ -3,12 +3,14 @@ package org.minervascholar.starter.web;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.dao.UncategorizedDataAccessException;
 import org.springframework.http.ProblemDetail;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.NestedTransactionNotSupportedException;
 import org.springframework.transaction.TransactionSuspensionNotSupportedException;
 import org.springframework.transaction.TransactionSystemException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -20,7 +22,7 @@ public class DatabaseProblemExceptionHandler extends DefaultProblemExceptionHand
 
     @ExceptionHandler(CannotCreateTransactionException.class)
     public ProblemDetail handleTransactionNotCreated(CannotCreateTransactionException exception) {
-        return DependencyProblems.serviceUnavailable(exception);
+        return unavailableOrTimedOut(exception);
     }
 
     // Subclasses de CannotCreateTransactionException que indicam erro de programação, e não banco fora do ar.
@@ -37,14 +39,29 @@ public class DatabaseProblemExceptionHandler extends DefaultProblemExceptionHand
     public ProblemDetail handleResourceFailure(DataAccessResourceFailureException exception) {
         return DatabaseFailure.isProgramLimitExceeded(exception)
                 ? handleUnexpected(exception)
-                : DependencyProblems.serviceUnavailable(exception);
+                : unavailableOrTimedOut(exception);
     }
 
     // Quando a conexão cai no meio da transação, a falha do rollback substitui a original e chega sem classificação.
     @ExceptionHandler({UncategorizedDataAccessException.class, TransactionSystemException.class})
     public ProblemDetail handleUncategorizedFailure(Exception exception) {
         return DatabaseFailure.isLostConnection(exception)
-                ? DependencyProblems.serviceUnavailable(exception)
+                ? unavailableOrTimedOut(exception)
                 : handleUnexpected(exception);
+    }
+
+    @ExceptionHandler({QueryTimeoutException.class, TransactionTimedOutException.class})
+    public ProblemDetail handleDatabaseTimeout(Exception exception) {
+        return DependencyProblems.gatewayTimeout(exception);
+    }
+
+    private static boolean discardedAfterReadTimeout(Exception exception) {
+        return DatabaseFailure.isDiscardedConnection(exception) && DatabaseReadTimeoutRecord.existsInCurrentRequest();
+    }
+
+    private static ProblemDetail unavailableOrTimedOut(Exception exception) {
+        return DatabaseFailure.isReadTimeout(exception) || discardedAfterReadTimeout(exception)
+                ? DependencyProblems.gatewayTimeout(exception)
+                : DependencyProblems.serviceUnavailable(exception);
     }
 }
