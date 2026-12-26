@@ -11,6 +11,9 @@ import java.util.Map;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.NewTopic;
@@ -62,7 +65,10 @@ class MessageConsumptionTest {
     private static final Duration PROTECTED_RETENTION = Duration.ofHours(24);
     private static final String KEY_ID = "2026-12";
     private static final String SECRET_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    private static final String CONCURRENCY_PROPERTY = "minerva.messaging.consumer.concurrency=";
+    private static final Duration RETRY_DELAY = Duration.ofMillis(50);
     private static final int PARTITIONS = 3;
+    private static final int FAILING = 7;
     private static final int KEYS = 6;
     private static final int MESSAGES = 60;
     private static final int KAFKA_DEFAULT_MESSAGE_LIMIT = 1024 * 1024;
@@ -291,7 +297,8 @@ class MessageConsumptionTest {
 
         consuming(message -> {
             throw new RejectedMessageException("refused");
-        }).run(context -> await().atMost(LIMIT).until(() -> confirmed() == MESSAGES));
+        }).withPropertyValues(CONCURRENCY_PROPERTY + PARTITIONS).run(context ->
+                await().atMost(LIMIT).until(() -> confirmed() == MESSAGES));
 
         List<ConsumerRecord<String, String>> original = KafkaTestServer.readAll(address, topic.name());
         List<ConsumerRecord<String, String>> dead = KafkaTestServer.readAll(address, deadLetterTopic);
@@ -332,6 +339,90 @@ class MessageConsumptionTest {
 
         assertThat(handledByTheOther).containsExactly(1);
         assertThat(handled).isEmpty();
+    }
+
+    @Test
+    void handlesMessagesOfDifferentPartitionsAtTheSameTime() throws Exception {
+        CyclicBarrier together = new CyclicBarrier(PARTITIONS);
+        createTopic(PARTITIONS, Map.of());
+
+        consuming(message -> {
+            together.await(LIMIT.toSeconds(), TimeUnit.SECONDS);
+            handled.add(message.payload().number());
+        }).withPropertyValues(CONCURRENCY_PROPERTY + PARTITIONS).run(context -> {
+            await().atMost(LIMIT).until(() -> readers() == PARTITIONS);
+            for (int partition = 0; partition < PARTITIONS; partition++) {
+                publish(keyOfPartition(partition), partition);
+            }
+
+            await().atMost(LIMIT).until(() -> confirmed() == PARTITIONS);
+            assertThat(handled).containsExactlyInAnyOrder(0, 1, 2);
+        });
+    }
+
+    @Test
+    void keepsTheOrderOfEachKeyWithSimultaneousMessagesAndAFailure() throws Exception {
+        List<Integer> attempts = new CopyOnWriteArrayList<>();
+        createTopic(PARTITIONS, Map.of());
+        for (int number = 0; number < MESSAGES; number++) {
+            publish("key-" + number % KEYS, number);
+        }
+
+        consumer(MessageConsumer.of(topic).on(KafkaTestServer.eventType(topic, VERB), Changed.class, message -> {
+            int number = message.payload().number();
+            attempts.add(number);
+            if (number == FAILING && attempts.stream().filter(attempt -> attempt == FAILING).count() < 3) {
+                throw new IllegalStateException("temporary");
+            }
+        }).retry(RETRY_DELAY, RETRY_DELAY)).withPropertyValues(CONCURRENCY_PROPERTY + PARTITIONS).run(context ->
+                await().atMost(LIMIT).until(() -> confirmed() == MESSAGES));
+
+        for (int key = 0; key < KEYS; key++) {
+            int current = key;
+            assertThat(attempts).filteredOn(number -> number % KEYS == current).containsExactlyElementsOf(
+                    IntStream.range(0, MESSAGES)
+                            .filter(number -> number % KEYS == current)
+                            .flatMap(number -> IntStream.generate(() -> number).limit(number == FAILING ? 3 : 1))
+                            .boxed()
+                            .toList());
+        }
+    }
+
+    @Test
+    void stopsAllTheReadersWithinASingleLimit() throws Exception {
+        CountDownLatch started = new CountDownLatch(PARTITIONS);
+        AtomicLong stopping = new AtomicLong();
+        createTopic(PARTITIONS, Map.of());
+
+        consuming(message -> {
+            started.countDown();
+            new CountDownLatch(1).await();
+        }).withPropertyValues(CONCURRENCY_PROPERTY + PARTITIONS)
+                .withUserConfiguration(ShortStopConfiguration.class)
+                .run(context -> {
+                    await().atMost(LIMIT).until(() -> readers() == PARTITIONS);
+                    for (int partition = 0; partition < PARTITIONS; partition++) {
+                        publish(keyOfPartition(partition), partition);
+                    }
+                    started.await();
+                    stopping.set(System.nanoTime());
+                });
+
+        assertThat(Duration.ofNanos(System.nanoTime() - stopping.get()))
+                .isBetween(SHORT_STOP, SHORT_STOP.multipliedBy(2));
+        assertThat(confirmed()).isZero();
+    }
+
+    @Test
+    void leavesTheReadersBeyondThePartitionsIdle() throws Exception {
+        createTopic(1, Map.of());
+        publish("7", 1);
+        publish("7", 2);
+
+        consuming(recording()).withPropertyValues(CONCURRENCY_PROPERTY + PARTITIONS).run(context -> {
+            await().atMost(LIMIT).until(() -> confirmed() == 2);
+            assertThat(handled).containsExactly(1, 2);
+        });
     }
 
     private long readers() throws Exception {

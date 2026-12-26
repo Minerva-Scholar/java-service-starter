@@ -100,9 +100,11 @@ public class KafkaMessageConsumers implements SmartLifecycle {
         List<KafkaConsumerWorker> starting = new ArrayList<>();
         List<KafkaDeadLetters> opened = new ArrayList<>();
         for (MessageConsumer consumer : consumers.all()) {
-            KafkaDeadLetters topicDeadLetters = deadLetters(consumer.topic());
-            opened.add(topicDeadLetters);
-            starting.add(worker(consumer, topicDeadLetters));
+            KafkaDeadLetters shared = deadLetters(consumer.topic());
+            opened.add(shared);
+            for (int reader = 1; reader <= properties.concurrency(); reader++) {
+                starting.add(worker(consumer, reader, shared));
+            }
         }
         starting.forEach(KafkaConsumerWorker::start);
         deadLetters = opened;
@@ -137,12 +139,13 @@ public class KafkaMessageConsumers implements SmartLifecycle {
         );
     }
 
-    private KafkaConsumerWorker worker(MessageConsumer consumer, KafkaDeadLetters deadLetters) {
+    // As leituras de um tópico são membros comuns do grupo, como as de outra instância.
+    private KafkaConsumerWorker worker(MessageConsumer consumer, int reader, KafkaDeadLetters deadLetters) {
         MessageTopic topic = consumer.topic();
         Supplier<Consumer<byte[], byte[]>> clients = () ->
                 new KafkaConsumer<>(consumerConfig, new ByteArrayDeserializer(), new ByteArrayDeserializer());
         return new KafkaConsumerWorker(
-                topic.name(),
+                topic + "-" + reader,
                 consumer,
                 topicNames.onServer(topic),
                 processor,

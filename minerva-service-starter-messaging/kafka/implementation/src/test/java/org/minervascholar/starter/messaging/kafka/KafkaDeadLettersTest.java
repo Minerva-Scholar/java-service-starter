@@ -11,9 +11,13 @@ import java.util.List;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.MockProducer;
 import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.RecordTooLargeException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
+import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class KafkaDeadLettersTest {
 
@@ -29,6 +33,17 @@ class KafkaDeadLettersTest {
             mock(KafkaConnection.class), producers::poll, TOPIC, TOPIC + ".auth.dlt", Duration.ofDays(1)
     );
 
+    @ParameterizedTest
+    @ValueSource(classes = {RecordTooLargeException.class, TopicAuthorizationException.class})
+    void keepsTheProducerOfTheOtherReadersWhenOnlyAMessageIsRefused(Class<? extends RuntimeException> refusal)
+            throws Exception {
+        first.sendException = refusal.getConstructor(String.class).newInstance(REASON);
+
+        assertThatExceptionOfType(refusal).isThrownBy(() -> deadLetters.store(MESSAGE, REASON));
+
+        assertThat(first.closed()).isFalse();
+    }
+
     @Test
     void replacesAProducerThatFailed() {
         first.sendException = new SaslAuthenticationException(REASON);
@@ -38,6 +53,13 @@ class KafkaDeadLettersTest {
 
         assertThat(first.closed()).isTrue();
         assertThat(second.history()).hasSize(1);
+    }
+
+    @Test
+    void reportsAsAFailureOfTheServerAProducerClosedByAnotherReader() {
+        first.close();
+
+        assertThatExceptionOfType(KafkaException.class).isThrownBy(() -> deadLetters.store(MESSAGE, REASON));
     }
 
     private static MockProducer<byte[], byte[]> producer() {

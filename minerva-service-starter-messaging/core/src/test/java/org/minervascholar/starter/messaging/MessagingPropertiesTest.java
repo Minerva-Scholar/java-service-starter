@@ -23,7 +23,7 @@ class MessagingPropertiesTest {
     void usesTheDefaults() {
         runner.run(context -> assertThat(context.getBean(MessagingProperties.class))
                 .isEqualTo(new MessagingProperties(
-                        "", Duration.ofSeconds(5), new ConsumerProperties(true), Map.of()
+                        "", Duration.ofSeconds(5), new ConsumerProperties(true, 1), Map.of()
                 )));
     }
 
@@ -31,6 +31,13 @@ class MessagingPropertiesTest {
     void treatsABlankPrefixAsNone() {
         runner.withPropertyValues("minerva.messaging.topic-prefix= ").run(context ->
                 assertThat(context.getBean(MessagingProperties.class).topicPrefix()).isEmpty());
+    }
+
+    @Test
+    void explainsWhyNoMessageCouldBeHandled() {
+        runner.withPropertyValues("minerva.messaging.consumer.concurrency=0").run(context ->
+                assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("minerva.messaging.consumer.concurrency must be at least 1"));
     }
 
     @ParameterizedTest

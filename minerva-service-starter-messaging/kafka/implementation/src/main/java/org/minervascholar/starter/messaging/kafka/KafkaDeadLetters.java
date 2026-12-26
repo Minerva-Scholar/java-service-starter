@@ -14,6 +14,8 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.config.TopicConfig;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
@@ -63,7 +65,8 @@ final class KafkaDeadLetters {
         this.producer = new KafkaClient<>("dead-letter-producer", producers, Producer::close);
     }
 
-    boolean prepare() {
+    // Uma leitura por vez, para que as do mesmo tópico não disputem a criação da DLT.
+    synchronized boolean prepare() {
         Config source;
         try {
             source = topics.config(sourceTopic);
@@ -81,9 +84,14 @@ final class KafkaDeadLetters {
             KafkaFutures.await(client.send(new ProducerRecord<>(
                     deadLetterTopic, null, message.key(), message.value(), headers(message, reason)
             )), deadline);
+        } catch (RecordTooLargeException | TopicAuthorizationException refusedOnlyThisMessage) {
+            // As outras leituras do tópico usam o mesmo produtor, e trocá-lo interromperia as gravações delas.
+            throw refusedOnlyThisMessage;
         } catch (KafkaException exception) {
             producer.discard(client);
             throw exception;
+        } catch (IllegalStateException closedByAnotherFailure) {
+            throw new KafkaException(closedByAnotherFailure);
         }
     }
 

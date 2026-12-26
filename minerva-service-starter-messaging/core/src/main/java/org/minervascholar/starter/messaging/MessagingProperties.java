@@ -30,7 +30,13 @@ public record MessagingProperties(
         }
     }
 
-    public record ConsumerProperties(@DefaultValue("true") boolean enabled) {
+    public record ConsumerProperties(@DefaultValue("true") boolean enabled, @DefaultValue("1") int concurrency) {
+
+        public ConsumerProperties {
+            if (concurrency < 1) {
+                throw new IllegalArgumentException("minerva.messaging.consumer.concurrency must be at least 1.");
+            }
+        }
     }
 
     // O conteúdo é validado fora daqui: no erro de uma propriedade, o Spring escreve o valor dela no log.
