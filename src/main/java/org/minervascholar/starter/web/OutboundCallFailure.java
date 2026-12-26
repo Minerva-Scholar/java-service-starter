@@ -8,11 +8,14 @@ import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.Locale;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.UnknownContentTypeException;
 
 enum OutboundCallFailure {
 
     NOT_CONNECTED,
     READ_TIMEOUT,
+    INVALID_RESPONSE,
     OTHER;
 
     private static final String CONNECT_MESSAGE_PREFIX = "connect";
@@ -26,7 +29,14 @@ enum OutboundCallFailure {
                 return READ_TIMEOUT;
             }
         }
-        return OTHER;
+        return isInvalidResponse(exception) ? INVALID_RESPONSE : OTHER;
+    }
+
+    // Sem causa, a RestClientException indica um problema ao montar a requisição, que é erro do próprio serviço.
+    private static boolean isInvalidResponse(RestClientException exception) {
+        return exception instanceof RestClientResponseException
+                || exception instanceof UnknownContentTypeException
+                || exception.getCause() != null;
     }
 
     private static boolean isNotConnected(Throwable cause) {

@@ -22,6 +22,16 @@ final class DependencyProblems {
         );
     }
 
+    static ProblemDetail badGateway(Exception exception) {
+        log.error("Unexpected response from another service", RedactedThrowable.forLog(exception));
+        return ProblemDetails.of(
+                HttpStatus.BAD_GATEWAY,
+                BadGatewayException.TYPE,
+                BadGatewayException.TITLE,
+                BadGatewayException.DETAIL
+        );
+    }
+
     static ProblemDetail gatewayTimeout(Exception exception) {
         log.error("Dependency did not respond in time during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(

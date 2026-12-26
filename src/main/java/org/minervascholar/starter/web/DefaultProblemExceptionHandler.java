@@ -64,8 +64,14 @@ public class DefaultProblemExceptionHandler {
         return switch (OutboundCallFailure.of(exception)) {
             case NOT_CONNECTED -> DependencyProblems.serviceUnavailable(exception);
             case READ_TIMEOUT -> DependencyProblems.gatewayTimeout(exception);
+            case INVALID_RESPONSE -> DependencyProblems.badGateway(exception);
             case OTHER -> handleUnexpected(exception);
         };
+    }
+
+    @ExceptionHandler(BadGatewayException.class)
+    public ProblemDetail handleBadGateway(BadGatewayException exception) {
+        return DependencyProblems.badGateway(exception);
     }
 
     @ExceptionHandler(UnauthorizedException.class)

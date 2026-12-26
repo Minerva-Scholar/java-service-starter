@@ -61,12 +61,15 @@ class OutboundCallProblemTest {
 
     private static final String TYPE_SERVICE_UNAVAILABLE = "service-unavailable";
     private static final String TYPE_GATEWAY_TIMEOUT = "gateway-timeout";
+    private static final String TYPE_BAD_GATEWAY = "bad-gateway";
     private static final String DETAIL_TRY_AGAIN_LATER = "Try again later";
     private static final String DETAIL_MAY_HAVE_BEEN_COMPLETED = "may have been completed";
 
     private static final String NO_RESPONSE = "";
     private static final String INCOMPLETE_RESPONSE =
             "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 100\r\n\r\npartial";
+    private static final String ERROR_RESPONSE =
+            "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
 
     @Autowired
     private MockMvc mockMvc;
@@ -99,11 +102,20 @@ class OutboundCallProblemTest {
         }
     }
 
-    // O cliente do JDK encerra o corpo com uma IOException sem indicação de tempo esgotado.
+    // O cliente do JDK encerra o corpo com uma IOException sem indicação de tempo esgotado, e a resposta é 502.
     @Test
     void respondsGatewayTimeoutWhenResponseBodyStalls() throws Exception {
         try (StubServer server = new StubServer(INCOMPLETE_RESPONSE)) {
             assertGatewayTimeout(CONTROLLER_ENDPOINT, Client.SIMPLE, server.port());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Client.class)
+    void respondsBadGatewayWhenServerRespondsWithError(Client client) throws Exception {
+        try (StubServer server = new StubServer(ERROR_RESPONSE)) {
+            call(CONTROLLER_ENDPOINT, client, LOOPBACK, server.port())
+                    .andExpect(problem(HttpStatus.BAD_GATEWAY, TYPE_BAD_GATEWAY));
         }
     }
 
