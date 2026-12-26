@@ -21,7 +21,15 @@ Este documento define as convenções obrigatórias específicas do repositório
     - registra um `MessagingAvailability`, que responde em até 2 segundos e antes confere a chave do tópico com `PayloadProtection.requireConsistent`;
     - transforma as falhas da ferramenta em `ServiceUnavailableException`;
     - cria os tópicos de `TopicDeclarations` em segundo plano, até conseguir, sem impedir a subida do serviço, com o paralelismo declarado e sem apagar nenhuma mensagem não consumida antes da retenção;
-    - usa no servidor os nomes dados por `TopicNames`, para respeitar o prefixo da instalação.
+    - lê os tópicos de `MessageConsumers` em segundo plano, sem impedir a subida do serviço nem criar o tópico de origem, e desde a mensagem mais antiga quando o consumidor é novo;
+    - para cada mensagem, chama `MessageProcessor.start` uma vez e repete `attempt()` até um resultado final, sem entregar antes outra mensagem da mesma chave. O `RetryAfter` diz quanto esperar;
+    - confirma a mensagem só depois de `Completed` ou de guardá-la na DLT, uma a uma, e não a entrega de novo por causa de um tratamento lento;
+    - cria a DLT com a retenção do tópico de origem e guarda a mensagem sem mudança, com o motivo do `DeadLetter`, o momento e a posição de origem;
+    - trata até `minerva.messaging.consumer.concurrency` mensagens de um tópico ao mesmo tempo, sempre uma por chave;
+    - com `minerva.messaging.consumer.enabled` desligado, não lê nada e registra isso no log. O restante continua igual, e os `MessageConsumer` continuam registrados;
+    - no encerramento, espera os tratamentos em andamento por um prazo único, igual para todos. Sem resultado, não confirma;
+    - usa no servidor os nomes dados por `TopicNames`, inclusive o do consumidor e o da DLT, para respeitar o prefixo da instalação.
+- **Decisões do consumo no core:** validação, tentativas, motivo e destino de uma mensagem ficam em `MessageProcessing`. A ferramenta não examina o conteúdo nem trata as exceções do tratamento.
 - **Pasta por ferramenta:** cada ferramenta tem uma pasta em `minerva-service-starter-messaging/`, com o módulo da implementação em `implementation/` e o servidor dos testes em `test/`.
 - **Testes da mensageria:** nenhum módulo mistura testes de ferramentas diferentes.
     - **Garantias:** usam só a API sempre que possível, para servirem a outra ferramenta. Ficam no `minerva-service-starter-messaging` e herdam da mesma classe base oferecida aos serviços.

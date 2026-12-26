@@ -61,7 +61,7 @@ Todos os beans são registrados com `@ConditionalOnMissingBean` e podem ser subs
 
 ## O que o `minerva-service-starter-messaging` fornece
 
-As regras estão em [Mensageria](https://minerva-scholar.github.io/platform-docs/engineering/messaging/). Por enquanto, o módulo cobre a declaração de tópicos e a publicação direta, para operações que não mudam o banco. O código do serviço usa só o pacote `org.minervascholar.starter.messaging` e, fora dos testes, não compila contra a ferramenta, que pode ser trocada sem mudar esse código.
+As regras estão em [Mensageria](https://minerva-scholar.github.io/platform-docs/engineering/messaging/). Por enquanto, o módulo cobre a declaração de tópicos, o consumo e a publicação direta, para operações que não mudam o banco. As mensagens repetidas ainda não são descartadas: o tratamento precisa aceitar a mesma mensagem mais de uma vez. O código do serviço usa só o pacote `org.minervascholar.starter.messaging` e, fora dos testes, não compila contra a ferramenta, que pode ser trocada sem mudar esse código.
 
 ```java
 public static final MessageTopic TOPIC = MessageTopic.events("people.affiliation.v1");
@@ -89,7 +89,42 @@ messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", perso
 | --- | --- | --- |
 | `minerva.messaging.topic-prefix` | vazio | Separa as instalações que dividem um servidor. Com `insta`, o tópico `people.affiliation.v1` é `insta.people.affiliation.v1` no servidor. O nome no código e nas mensagens não muda. Aceita letras minúsculas, números e hífen |
 | `minerva.messaging.publish-timeout` | `5s` | Tempo máximo da publicação direta, com mínimo de 1 segundo |
+| `minerva.messaging.consumer.enabled` | `true` | Liga o consumo de mensagens nesta instância |
+| `minerva.messaging.consumer.concurrency` | `1` | Mensagens de cada tópico tratadas ao mesmo tempo nesta instância, com mínimo de 1 |
 | `minerva.messaging.secret-keys` | vazio | Chaves dos tópicos protegidos, por nome de tópico |
+
+### Consumo
+
+Um bean por tópico, com um tratamento para cada `eventType`:
+
+```java
+@Bean
+MessageConsumer affiliationConsumer(AccountSynchronizer accounts) {
+    return MessageConsumer.of(MessageTopic.events("people.affiliation.v1"))
+            .on("people.affiliation.activated", AffiliationChanged.class,
+                    message -> accounts.synchronize(message.payload().personId()))
+            .on("people.affiliation.deactivated", AffiliationChanged.class,
+                    message -> accounts.synchronize(message.payload().personId()));
+}
+```
+
+- **Consumidor:** é identificado pelo `spring.application.name`, que deve ser o nome técnico curto do serviço (`auth`). Mudar esse nome cria um consumidor novo, que recebe de novo as mensagens guardadas. As instâncias do serviço dividem o trabalho, e cada mensagem é confirmada depois de tratada.
+- **Escala por instância:** duas propriedades ajustam o consumo sem mudar o código.
+    - **`minerva.messaging.consumer.enabled`:** com `false`, a instância não lê nenhum tópico, e as outras tratam as mensagens. A publicação, a criação dos tópicos declarados e as validações da subida continuam iguais. Serve para separar as instâncias que atendem o HTTP das que consomem.
+    - **`minerva.messaging.consumer.concurrency`:** quantas mensagens de cada tópico a instância trata ao mesmo tempo. As de uma mesma chave continuam em ordem, uma de cada vez. O limite, somadas todas as instâncias, é o paralelismo do tópico, e o que passar disso fica parado, sem erro. Cada mensagem simultânea pode ocupar uma conexão do banco: some as de todos os tópicos consumidos às das requisições ao definir `spring.datasource.hikari.maximum-pool-size`. O tratamento precisa aceitar ser chamado por mais de uma thread.
+- **Tópico:** o consumidor nunca o cria. Se ele ainda não existe, ou se a mensageria está fora do ar, o serviço sobe e o consumo começa quando for possível.
+- **`ReceivedMessage<T>`:** o `payload`, a chave, o `eventId`, o `occurredAt`, o `producer` e o `correlationId`. Durante o tratamento, o `correlationId` é o `requestId` dos logs, dos clients internos e das mensagens publicadas.
+- **Resultado do tratamento:**
+    - **Sem erro:** a mensagem é confirmada.
+    - **Qualquer exceção:** são até 5 tentativas, com esperas de 2, 4, 8 e 16 segundos. Depois da última, a mensagem vai para a DLT.
+    - **`RejectedMessageException`:** a mensagem vai direto para a DLT, para uma falha que não adianta repetir.
+    - **`RetryLaterException`:** o tratamento é repetido depois do tempo informado, sem contar como tentativa e sem limite. Serve para esperar a volta de outro sistema. As mensagens seguintes também esperam, então quem lança decide quando desistir.
+- **`retry(...)`:** troca as esperas daquele consumidor. `retry(Duration.ofSeconds(1), Duration.ofSeconds(5))` faz até 3 tentativas, e `retry()`, uma só.
+- **Mensagem inválida:** JSON malformado, campo do envelope ausente, mensagem sem chave, `payload` recusado pelo Bean Validation ou comando desconhecido vai direto para a DLT. Campos desconhecidos e eventos com `eventType` sem tratamento são ignorados.
+- **DLT:** o starter a cria com o nome `<tópico>.<consumidor>.dlt` e a retenção do tópico de origem. A mensagem é guardada sem mudança, com o motivo, o momento e a posição de origem à parte, e cada envio gera um log de erro. Por enquanto, ela só pode ser vista no servidor.
+- **Tópico protegido:** o log e a DLT levam só o tipo da exceção, porque a mensagem dela pode citar o conteúdo. Uma mensagem aberta que chegue nele vai para a DLT.
+- **Encerramento:** o serviço espera até 15 segundos, no total, pelos tratamentos em andamento. Os que não terminarem são interrompidos, e as mensagens deles chegam de novo depois.
+- **Configuração errada:** o serviço não sobe com dois `MessageConsumer` para o mesmo tópico, um `eventType` repetido ou de outro tópico, ou um consumidor sem tratamentos.
 
 ### Mensagens protegidas
 
@@ -112,19 +147,21 @@ minerva:
 - **`keys`:** as chaves aceitas, no formato `<id>=<base64>`, separadas por vírgula. O id tem até 32 letras, números, pontos, hífens ou sublinhados. Cada uma tem 32 bytes aleatórios, como os gerados por `openssl rand -base64 32`.
 - **`current`:** o id da chave usada para publicar. Para trocar a chave, primeiro inclua a nova em `keys` em todos os serviços, depois mude o `current` de quem publica e só então retire a antiga, quando nenhuma mensagem a usar.
 - **Retenção:** a declaração de um tópico protegido precisa de `withRetention(...)` menor que os 7 dias do padrão.
-- **Configuração errada:** o serviço não sobe com uma chave inválida, um nome de tópico sem colchetes, a declaração de um tópico protegido sem chave ou com a retenção padrão, ou a de um tópico que tem chave e não é protegido.
+- **Configuração errada:** o serviço não sobe com uma chave inválida, um nome de tópico sem colchetes, a declaração ou o consumo de um tópico protegido sem chave, a declaração dele com a retenção padrão, ou a declaração ou o consumo de um tópico que tem chave e não é protegido.
 - **Tópico de outro serviço:** quem só publica nele não o declara, e o starter só o confere no uso. Se ele for protegido e não tiver chave, ou tiver chave e não for protegido, `requireAvailable(...)` e `publish(...)` lançam `IllegalStateException`. Sem a marca e sem a chave, a mensagem sai aberta, porque nada indica que o tópico é protegido.
 - **Logs:** o starter não registra o conteúdo nem as chaves, nem mesmo em erros. O que o serviço registra por conta própria não é filtrado.
 - **Tamanho:** o limite de 1.000.000 bytes vale depois da criptografia, que aumenta o conteúdo em cerca de um terço.
 
 ### Com o Kafka
 
-- **Conexão:** o endereço e as credenciais vêm das propriedades `spring.kafka.*` do Spring, passadas por variáveis de ambiente, como `SPRING_KAFKA_BOOTSTRAP_SERVERS`. O `application.yaml` do serviço não cita o Kafka, e o serviço não declara beans próprios de `ProducerFactory` nem de `KafkaAdmin`, que mudariam o servidor de destino.
+- **Conexão:** o endereço e as credenciais vêm das propriedades `spring.kafka.*` do Spring, passadas por variáveis de ambiente, como `SPRING_KAFKA_BOOTSTRAP_SERVERS`. O `application.yaml` do serviço não cita o Kafka, e o serviço não declara beans próprios de `ProducerFactory`, `ConsumerFactory` nem de `KafkaAdmin`, que mudariam o servidor de destino.
 - **Garantias:** a confirmação por todas as réplicas em sincronia, o produtor idempotente e a partição escolhida pela chave são fixos.
 - **Tópicos:** a criação é repetida a cada 5 segundos. O paralelismo é o número de partições. A retenção define `retention.ms`, a remoção por tempo (`cleanup.policy`), blocos curtos (`segment.ms`), para que as mensagens vencidas saiam perto do prazo, e nenhum limite de tamanho (`retention.bytes`), que as apagaria antes. Em um tópico que já existe, essas configurações são ajustadas e as partições são mantidas, com um aviso no log quando a quantidade é diferente do paralelismo declarado.
 - **Tamanho das mensagens:** o limite de 1.000.000 bytes fica abaixo do padrão do Kafka (1 MiB). Um servidor com limite menor recusa a mensagem, e a resposta também é `500`.
 - **Falha em uma publicação:** o produtor é trocado por um novo, e as publicações em andamento no mesmo instante também recebem `503`.
-- **Permissões:** a credencial do serviço precisa publicar nos tópicos que ele usa e consultar os tópicos e a configuração deles. A do dono de um tópico precisa também criá-lo e alterar a configuração dele.
+- **Consumo:** o consumidor é um grupo com o nome do serviço, precedido do prefixo da instalação (`insta.auth`). Cada mensagem simultânea de um tópico (`concurrency`) usa um membro do grupo, com uma thread de leitura e outra de tratamento, e as partições de um membro são tratadas uma de cada vez. Uma mensagem lenta não tira o membro do grupo. Quando as partições são redistribuídas, ele termina o tratamento em andamento antes de entregá-las, por até 80% de `max.poll.interval.ms` (5 minutos por padrão). Como o grupo é um só, os outros tópicos do serviço também podem parar nesse intervalo.
+- **DLT:** tem uma só partição, e a cada 10 minutos o starter confere se a retenção do tópico de origem mudou. O limite de tamanho é maior que o da origem, porque uma mensagem recebida com outra compressão pode ocupar mais espaço. O motivo, o momento e a posição ficam nos cabeçalhos `dead-letter-reason`, `dead-letter-at` e `dead-letter-source` (`<partição>:<posição>` no tópico de origem). Se ela não puder ser gravada, a mensagem não é confirmada, e o consumo do tópico espera.
+- **Permissões:** a credencial do serviço precisa publicar nos tópicos que ele usa e consultar os tópicos e a configuração deles. A do dono de um tópico precisa também criá-lo e alterar a configuração dele. A de quem consome precisa ler o tópico, usar o grupo do serviço e criar a DLT, publicar nela e alterar a configuração dela.
 - **Desligar:** `spring.autoconfigure.exclude` com `org.minervascholar.starter.messaging.kafka.KafkaMessagingAutoConfiguration`. Sem outra ferramenta no lugar, o serviço não sobe.
 
 ## Apoio a testes
@@ -139,14 +176,15 @@ O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos ser
 
 O `minerva-service-starter-messaging-test` traz o pacote `org.minervascholar.starter.messaging.testing`, com a mensageria real em um container compartilhado por toda a suíte. O serviço não configura nada:
 
-- **`AbstractMessagingIntegrationTest` e `AbstractPostgresMessagingIntegrationTest`:** as bases acima, sem banco e com PostgreSQL, com a mensageria e o `messaging`. Antes de cada teste, esperam a criação dos tópicos declarados.
+- **`AbstractMessagingIntegrationTest` e `AbstractPostgresMessagingIntegrationTest`:** as bases acima, sem banco e com PostgreSQL, com a mensageria e o `messaging`. Antes de cada teste, esperam a criação dos tópicos declarados, criam os consumidos e esperam as DLTs. Com `minerva.messaging.consumer.enabled` desligado, só os declarados são criados.
 - **`messaging` (`MessagingTestClient`):**
     - **`awaitMessages(topic, count)`:** espera até 10 segundos por pelo menos `count` mensagens e devolve as publicadas desde o início do teste. As de uma mesma chave vêm na ordem em que foram publicadas.
     - **`messages(topic)`:** devolve na hora as publicadas desde o início do teste. Serve para conferir que nada foi publicado.
+    - **`awaitDeadLetters(topic, count)` e `deadLetters(topic)`:** o mesmo para a DLT do serviço naquele tópico, com a chave e o conteúdo guardados. O conteúdo de um tópico protegido continua criptografado.
     - **`createTopic(topic)`:** cria o tópico de outro serviço em que o serviço testado publica, como o de um comando. Sem ele, a publicação recebe `503`, porque só o dono declara o tópico.
     - **`publish(topic, message)` e `publishJson(topic, key, envelope)`:** fazem o papel de outro serviço, com o `producer` `test` ou com um JSON de exemplo do contrato. Criam o tópico, se ele não existir.
     - **Tópico protegido:** o teste publica e lê o conteúdo aberto, inclusive o JSON de exemplo, e o auxiliar o criptografa com as chaves do serviço testado. A configuração de teste precisa ter uma chave, que não pode ser a de um ambiente real.
-- **Isolamento:** cada contexto do Spring usa um prefixo próprio nos tópicos. Os testes que dividem um contexto veem só as mensagens publicadas desde o início de cada um, então não podem rodar em paralelo. Uma publicação que termine depois do fim de um teste aparece no seguinte: espere por ela antes de terminar.
+- **Isolamento:** cada contexto do Spring usa um prefixo próprio nos tópicos. Os testes que dividem um contexto veem só as mensagens publicadas desde o início de cada um, então não podem rodar em paralelo. Uma publicação que termine depois do fim de um teste aparece no seguinte: espere por ela antes de terminar. O mesmo vale para um tratamento em andamento. Para testar as falhas sem esperar 30 segundos, o serviço pode ler as esperas do `retry(...)` de uma propriedade.
 
 ## Estrutura
 
