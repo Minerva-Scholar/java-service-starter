@@ -62,6 +62,7 @@ class TopicPreparationTest {
     @Test
     void adjustsTheRetentionAndKeepsThePartitionsOfAnExistingTopic() throws Exception {
         admin.createTopics(List.of(new NewTopic(topic.name(), 1, ONE_REPLICA))).all().get();
+        awaitTopic(topic.name());
 
         declaring(TopicDeclaration.of(topic).withRetention(Duration.ofHours(24))).run(context -> {
             await().atMost(LIMIT).untilAsserted(() ->
