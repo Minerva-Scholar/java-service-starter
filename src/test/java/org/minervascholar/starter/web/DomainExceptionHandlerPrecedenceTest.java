@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.net.ConnectException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
@@ -13,6 +14,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -43,6 +45,13 @@ class DomainExceptionHandlerPrecedenceTest {
     }
 
     @Test
+    void domainHandlerKeepsItsResponseWhenTheCauseIsAnUnavailableDependency() throws Exception {
+        mockMvc.perform(get("/domain/dependency"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.title").value("Domain Conflict"));
+    }
+
+    @Test
     void unhandledExceptionStillFallsBackToDefaultHandler() throws Exception {
         mockMvc.perform(get("/domain/unexpected"))
                 .andExpect(status().isInternalServerError())
@@ -59,6 +68,10 @@ class DomainExceptionHandlerPrecedenceTest {
     static class DomainConflictException extends RuntimeException {
         DomainConflictException(String message) {
             super(message);
+        }
+
+        DomainConflictException(String message, Throwable cause) {
+            super(message, cause);
         }
     }
 
@@ -84,6 +97,14 @@ class DomainExceptionHandlerPrecedenceTest {
         @GetMapping("/conflict")
         void conflict() {
             throw new DomainConflictException("Duplicate enrollment.");
+        }
+
+        @GetMapping("/dependency")
+        void dependency() {
+            throw new DomainConflictException(
+                    "Provider failure.",
+                    new DataAccessResourceFailureException("Database unavailable.", new ConnectException())
+            );
         }
 
         @GetMapping("/unexpected")

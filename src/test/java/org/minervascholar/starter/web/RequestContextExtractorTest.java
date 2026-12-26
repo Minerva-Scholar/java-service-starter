@@ -11,7 +11,6 @@ class RequestContextExtractorTest {
 
     private static final String USER_ID = "user-123";
     private static final String USER_EMAIL = "student@minerva.edu";
-    private static final String TENANT_ID = "tenant-minerva";
     private static final String ACCOUNT_TYPE = "STUDENT";
     private static final String REQUEST_ID = "req-456";
     private static final String PROFILE_STUDENT = "profile:student";
@@ -25,7 +24,6 @@ class RequestContextExtractorTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader(RequestContextExtractor.HEADER_USER_ID, USER_ID);
         request.addHeader(RequestContextExtractor.HEADER_USER_EMAIL, USER_EMAIL);
-        request.addHeader(RequestContextExtractor.HEADER_TENANT_ID, TENANT_ID);
         request.addHeader(RequestContextExtractor.HEADER_ACCOUNT_TYPE, ACCOUNT_TYPE);
         request.addHeader(RequestContextExtractor.HEADER_USER_PROFILES, PROFILE_STUDENT + " " + PROFILE_MONITOR);
         request.addHeader(RequestContextExtractor.HEADER_REQUEST_ID, REQUEST_ID);
@@ -34,7 +32,6 @@ class RequestContextExtractorTest {
 
         assertThat(context.userId()).isEqualTo(USER_ID);
         assertThat(context.userEmail()).isEqualTo(USER_EMAIL);
-        assertThat(context.tenantId()).contains(TENANT_ID);
         assertThat(context.accountType()).contains(ACCOUNT_TYPE);
         assertThat(context.profiles()).containsExactly(PROFILE_STUDENT, PROFILE_MONITOR);
         assertThat(context.requestId()).isEqualTo(REQUEST_ID);
@@ -89,18 +86,16 @@ class RequestContextExtractorTest {
     }
 
     @Test
-    void returnsEmptyTenantAndAccountTypeWhenHeadersAreAbsent() {
+    void returnsEmptyAccountTypeWhenHeaderIsAbsent() {
         RequestContext context = extractor.extract(new MockHttpServletRequest());
 
-        assertThat(context.tenantId()).isEmpty();
         assertThat(context.accountType()).isEmpty();
     }
 
     @Test
-    void treatsBlankTenantAndAccountTypeAsAbsent() {
-        RequestContext context = new RequestContext(null, null, BLANK, BLANK, null, null);
+    void treatsBlankAccountTypeAsAbsent() {
+        RequestContext context = new RequestContext(null, null, BLANK, null, null);
 
-        assertThat(context.tenantId()).isEmpty();
         assertThat(context.accountType()).isEmpty();
     }
 
@@ -116,7 +111,7 @@ class RequestContextExtractorTest {
 
     @Test
     void keepsProfilesImmutable() {
-        RequestContext context = new RequestContext(null, null, null, null, List.of(PROFILE_STUDENT), null);
+        RequestContext context = new RequestContext(null, null, null, List.of(PROFILE_STUDENT), null);
 
         assertThatThrownBy(() -> context.profiles().add(PROFILE_MONITOR))
                 .isInstanceOf(UnsupportedOperationException.class);

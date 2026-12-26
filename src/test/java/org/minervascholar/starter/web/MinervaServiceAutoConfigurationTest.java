@@ -13,6 +13,10 @@ import org.springframework.dao.DataIntegrityViolationException;
 
 class MinervaServiceAutoConfigurationTest {
 
+    private static final String[] DATABASE_PACKAGES = {
+            "org.springframework.dao", "org.springframework.transaction", "org.springframework.jdbc", "com.zaxxer.hikari"
+    };
+
     private final WebApplicationContextRunner webContextRunner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(MinervaServiceAutoConfiguration.class));
 
@@ -52,6 +56,33 @@ class MinervaServiceAutoConfigurationTest {
         webContextRunner
                 .withClassLoader(new FilteredClassLoader(DataIntegrityViolationException.class))
                 .run(context -> {
+                    assertThat(context).doesNotHaveBean(DataIntegrityProblemExceptionHandler.class);
+                    assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
+                });
+    }
+
+    @Test
+    void registersDatabaseHandlerAsDefaultWhenSpringTxIsPresent() {
+        webContextRunner.run(context -> {
+            assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
+            assertThat(context).hasSingleBean(DatabaseProblemExceptionHandler.class);
+        });
+    }
+
+    @Test
+    void backsOffDatabaseHandlerWhenServiceDefinesItsOwn() {
+        webContextRunner
+                .withUserConfiguration(CustomBeansConfiguration.class)
+                .run(context -> assertThat(context).doesNotHaveBean(DatabaseProblemExceptionHandler.class));
+    }
+
+    @Test
+    void skipsDatabaseHandlersWithoutDatabaseLibraries() {
+        webContextRunner
+                .withClassLoader(new FilteredClassLoader(DATABASE_PACKAGES))
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    assertThat(context).doesNotHaveBean(DatabaseProblemExceptionHandler.class);
                     assertThat(context).doesNotHaveBean(DataIntegrityProblemExceptionHandler.class);
                     assertThat(context).hasSingleBean(DefaultProblemExceptionHandler.class);
                 });

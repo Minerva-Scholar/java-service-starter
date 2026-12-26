@@ -36,8 +36,14 @@ public class MinervaServiceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ObservabilityContextFilter observabilityContextFilter() {
-        return new ObservabilityContextFilter();
+    public RequestIdFilter requestIdFilter() {
+        return new RequestIdFilter();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public UserIdFilter userIdFilter() {
+        return new UserIdFilter();
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -48,6 +54,17 @@ public class MinervaServiceAutoConfiguration {
         @ConditionalOnMissingBean
         DataIntegrityProblemExceptionHandler dataIntegrityProblemExceptionHandler() {
             return new DataIntegrityProblemExceptionHandler();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.transaction.CannotCreateTransactionException")
+    static class DatabaseProblemConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(DefaultProblemExceptionHandler.class)
+        DatabaseProblemExceptionHandler databaseProblemExceptionHandler() {
+            return new DatabaseProblemExceptionHandler();
         }
     }
 

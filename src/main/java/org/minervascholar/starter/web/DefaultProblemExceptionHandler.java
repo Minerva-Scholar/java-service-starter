@@ -16,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -51,6 +52,33 @@ public class DefaultProblemExceptionHandler {
                 exception.title(),
                 exception.getMessage()
         );
+    }
+
+    @ExceptionHandler(ServiceUnavailableException.class)
+    public ProblemDetail handleServiceUnavailable(ServiceUnavailableException exception) {
+        return DependencyProblems.serviceUnavailable(exception);
+    }
+
+    @ExceptionHandler(RestClientException.class)
+    public ProblemDetail handleOutboundCall(RestClientException exception) {
+        return switch (OutboundCallFailure.of(exception)) {
+            case NOT_CONNECTED -> DependencyProblems.serviceUnavailable(exception);
+            case READ_TIMEOUT -> DependencyProblems.gatewayTimeout(exception);
+            case INVALID_RESPONSE -> DependencyProblems.badGateway(exception);
+            case OTHER -> handleUnexpected(exception);
+        };
+    }
+
+    @ExceptionHandler(InternalServiceException.class)
+    public ProblemDetail handleInternalService(InternalServiceException exception) {
+        return exception.problem()
+                .map(problem -> DependencyProblems.propagated(exception, problem))
+                .orElseGet(() -> DependencyProblems.badGateway(exception));
+    }
+
+    @ExceptionHandler(BadGatewayException.class)
+    public ProblemDetail handleBadGateway(BadGatewayException exception) {
+        return DependencyProblems.badGateway(exception);
     }
 
     @ExceptionHandler(UnauthorizedException.class)
@@ -135,7 +163,7 @@ public class DefaultProblemExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception exception) {
-        log.error("Unhandled exception during request processing", exception);
+        log.error("Unhandled exception during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "internal-error",

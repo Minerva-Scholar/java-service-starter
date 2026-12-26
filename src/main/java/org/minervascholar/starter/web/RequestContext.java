@@ -9,7 +9,6 @@ public final class RequestContext {
 
     private final String userId;
     private final String userEmail;
-    private final String tenantId;
     private final String accountType;
     private final List<String> profiles;
     private final String requestId;
@@ -17,14 +16,12 @@ public final class RequestContext {
     public RequestContext(
             String userId,
             String userEmail,
-            String tenantId,
             String accountType,
             List<String> profiles,
             String requestId
     ) {
         this.userId = userId;
         this.userEmail = userEmail;
-        this.tenantId = tenantId;
         this.accountType = accountType;
         this.profiles = profiles == null ? null : List.copyOf(profiles);
         this.requestId = requestId;
@@ -36,10 +33,6 @@ public final class RequestContext {
 
     public String userEmail() {
         return require(userEmail, RequestContextExtractor.HEADER_USER_EMAIL);
-    }
-
-    public Optional<String> tenantId() {
-        return optional(tenantId);
     }
 
     public Optional<String> accountType() {
