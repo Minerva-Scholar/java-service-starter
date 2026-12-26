@@ -13,7 +13,7 @@ final class DependencyProblems {
     }
 
     static ProblemDetail serviceUnavailable(Exception exception) {
-        log.error("Dependency unavailable during request processing", exception);
+        log.error("Dependency unavailable during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(
                 HttpStatus.SERVICE_UNAVAILABLE,
                 ServiceUnavailableException.TYPE,
@@ -23,7 +23,7 @@ final class DependencyProblems {
     }
 
     static ProblemDetail gatewayTimeout(Exception exception) {
-        log.error("Dependency did not respond in time during request processing", exception);
+        log.error("Dependency did not respond in time during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(
                 HttpStatus.GATEWAY_TIMEOUT,
                 "gateway-timeout",

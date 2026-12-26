@@ -150,7 +150,7 @@ public class DefaultProblemExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ProblemDetail handleUnexpected(Exception exception) {
-        log.error("Unhandled exception during request processing", exception);
+        log.error("Unhandled exception during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 "internal-error",
