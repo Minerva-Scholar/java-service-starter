@@ -51,6 +51,17 @@ public class MinervaServiceAutoConfiguration {
         }
     }
 
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "org.springframework.transaction.CannotCreateTransactionException")
+    static class DatabaseProblemConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean(DefaultProblemExceptionHandler.class)
+        DatabaseProblemExceptionHandler databaseProblemExceptionHandler() {
+            return new DatabaseProblemExceptionHandler();
+        }
+    }
+
     @Bean
     public WebMvcConfigurer minervaWebMvcConfigurer(RequestContextArgumentResolver requestContextArgumentResolver) {
         return new WebMvcConfigurer() {

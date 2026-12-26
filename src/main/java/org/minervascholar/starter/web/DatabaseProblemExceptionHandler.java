@@ -1,0 +1,50 @@
+package org.minervascholar.starter.web;
+
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.UncategorizedDataAccessException;
+import org.springframework.http.ProblemDetail;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.NestedTransactionNotSupportedException;
+import org.springframework.transaction.TransactionSuspensionNotSupportedException;
+import org.springframework.transaction.TransactionSystemException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+// Estende o handler padrão porque, num advice separado, o Spring casaria a causa antes do tipo da exceção lançada,
+// e uma DomainException causada pelo banco perderia o próprio status.
+@Order(Ordered.HIGHEST_PRECEDENCE + 100)
+@RestControllerAdvice
+public class DatabaseProblemExceptionHandler extends DefaultProblemExceptionHandler {
+
+    @ExceptionHandler(CannotCreateTransactionException.class)
+    public ProblemDetail handleTransactionNotCreated(CannotCreateTransactionException exception) {
+        return DependencyProblems.serviceUnavailable(exception);
+    }
+
+    // Subclasses de CannotCreateTransactionException que indicam erro de programação, e não banco fora do ar.
+    @ExceptionHandler({
+            NestedTransactionNotSupportedException.class,
+            TransactionSuspensionNotSupportedException.class
+    })
+    public ProblemDetail handleUnsupportedTransaction(CannotCreateTransactionException exception) {
+        return handleUnexpected(exception);
+    }
+
+    // O Spring também classifica assim o comando que passa de um limite do banco, e repetir não resolve.
+    @ExceptionHandler(DataAccessResourceFailureException.class)
+    public ProblemDetail handleResourceFailure(DataAccessResourceFailureException exception) {
+        return DatabaseFailure.isProgramLimitExceeded(exception)
+                ? handleUnexpected(exception)
+                : DependencyProblems.serviceUnavailable(exception);
+    }
+
+    // Quando a conexão cai no meio da transação, a falha do rollback substitui a original e chega sem classificação.
+    @ExceptionHandler({UncategorizedDataAccessException.class, TransactionSystemException.class})
+    public ProblemDetail handleUncategorizedFailure(Exception exception) {
+        return DatabaseFailure.isLostConnection(exception)
+                ? DependencyProblems.serviceUnavailable(exception)
+                : handleUnexpected(exception);
+    }
+}
