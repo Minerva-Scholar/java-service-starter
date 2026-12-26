@@ -8,8 +8,10 @@ Bibliotecas Spring Boot compartilhadas pelos microsserviços Java do projeto **M
 | --- | --- | --- |
 | `minerva-service-starter` | `minerva-service-starter/` | Todos os serviços |
 | `minerva-service-starter-messaging` | `minerva-service-starter-messaging/starter/` | Só quem publica ou consome mensagens. Não tem código: traz a API e, só em execução, a ferramenta de mensageria |
+| `minerva-service-starter-messaging-test` | `minerva-service-starter-messaging/test/` | Quem declara o de mensageria, com `scope` `test`. Traz as classes base dos testes de integração |
 | `minerva-service-starter-messaging-core` | `minerva-service-starter-messaging/core/` | Nenhum serviço diretamente. É a API usada pelo código dos serviços, igual em qualquer ferramenta |
 | `minerva-service-starter-messaging-kafka` | `minerva-service-starter-messaging/kafka/implementation/` | Nenhum serviço diretamente. É a implementação da API no Kafka |
+| `minerva-service-starter-messaging-kafka-test` | `minerva-service-starter-messaging/kafka/test/` | Nenhum serviço diretamente. É o servidor do Kafka usado pelas classes base dos testes |
 
 Os módulos saem na mesma release, sempre com a mesma versão. O `minerva-service-starter-parent` guarda a configuração comum do build e não é declarado pelos serviços.
 
@@ -102,17 +104,33 @@ messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", perso
 
 O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos serviços. As dependências dele são opcionais no starter e já fazem parte do escopo de teste dos serviços (`spring-boot-starter-test`, `spring-boot-starter-webmvc-test`, `testcontainers-postgresql` e `spring-jdbc`):
 
-- **`AbstractPostgresIntegrationTest`:** base dos testes de integração, com `@SpringBootTest`, `@AutoConfigureMockMvc`, um container `postgres:17-alpine` estático e compartilhado, `mockMvc`, `objectMapper`, `jdbcTemplate`, `gatewayHeaders(...)` (cabeçalhos de identidade, com os perfis em `X-User-Profiles`), `authenticatedHeaders(...)` (o que o `gateway` envia numa rota autenticada: `X-User-Id`, `X-User-Email`, `X-Account-Type` e `X-User-Profiles` vazio, com `TEST_USER_ID`, `TEST_USER_EMAIL` e `TEST_ACCOUNT_TYPE` como padrão; tipo de conta `null` omite o cabeçalho, como numa conta técnica), `profileHeaders(...)` e `toJson(...)`. O serviço testado precisa de `spring.application.name`, que já vem do `application.yaml`. A limpeza do banco fica no `@BeforeEach` de cada serviço.
+- **`AbstractIntegrationTest`:** base dos testes de integração, com `@SpringBootTest`, `@AutoConfigureMockMvc`, `mockMvc`, `objectMapper`, `gatewayHeaders(...)` (cabeçalhos de identidade, com os perfis em `X-User-Profiles`), `authenticatedHeaders(...)` (o que o `gateway` envia numa rota autenticada: `X-User-Id`, `X-User-Email`, `X-Account-Type` e `X-User-Profiles` vazio, com `TEST_USER_ID`, `TEST_USER_EMAIL` e `TEST_ACCOUNT_TYPE` como padrão; tipo de conta `null` omite o cabeçalho, como numa conta técnica), `profileHeaders(...)` e `toJson(...)`. O serviço testado precisa de `spring.application.name`, que já vem do `application.yaml`.
+- **`AbstractPostgresIntegrationTest`:** a mesma base, com um container `postgres:17-alpine` estático e compartilhado e o `jdbcTemplate`. A limpeza do banco fica no `@BeforeEach` de cada serviço.
 - **`ProblemResultMatchers.problem(status, type[, detailFragment])`:** verifica `status`, `Content-Type` `application/problem+json`, `type` exato e `detail` preenchido (opcionalmente contendo um trecho).
+
+### Mensageria
+
+O `minerva-service-starter-messaging-test` traz o pacote `org.minervascholar.starter.messaging.testing`, com a mensageria real em um container compartilhado por toda a suíte. O serviço não configura nada:
+
+- **`AbstractMessagingIntegrationTest` e `AbstractPostgresMessagingIntegrationTest`:** as bases acima, sem banco e com PostgreSQL, com a mensageria e o `messaging`. Antes de cada teste, esperam a criação dos tópicos declarados.
+- **`messaging` (`MessagingTestClient`):**
+    - **`awaitMessages(topic, count)`:** espera até 10 segundos por pelo menos `count` mensagens e devolve as publicadas desde o início do teste. As de uma mesma chave vêm na ordem em que foram publicadas.
+    - **`messages(topic)`:** devolve na hora as publicadas desde o início do teste. Serve para conferir que nada foi publicado.
+    - **`createTopic(topic)`:** cria o tópico de outro serviço em que o serviço testado publica, como o de um comando. Sem ele, a publicação recebe `503`, porque só o dono declara o tópico.
+    - **`publish(topic, message)` e `publishJson(topic, key, envelope)`:** fazem o papel de outro serviço, com o `producer` `test` ou com um JSON de exemplo do contrato. Criam o tópico, se ele não existir.
+- **Isolamento:** cada contexto do Spring usa um prefixo próprio nos tópicos. Os testes que dividem um contexto veem só as mensagens publicadas desde o início de cada um, então não podem rodar em paralelo. Uma publicação que termine depois do fim de um teste aparece no seguinte: espere por ela antes de terminar.
 
 ## Estrutura
 
 - `pom.xml`: configuração comum do build e lista dos módulos.
 - `minerva-service-starter/`: auto-configuração e utilitários web compartilhados (`web/`), política de acesso (`access/`), padrão do pool de conexões (`database/`), clients HTTP (`client/`), documentação OpenAPI (`openapi/`) e apoio a testes dos serviços (`testing/`).
 - `minerva-service-starter-messaging/`: agrupa os módulos de mensageria, sem `pom.xml` próprio.
-    - `starter/`: módulo declarado pelos serviços, que reúne os dois seguintes.
-    - `core/`: API de mensageria, envelope e validações.
-    - `kafka/implementation/`: implementação da API no Kafka.
+    - `starter/`: módulo declarado pelos serviços, só com o `pom.xml` e os testes das garantias.
+    - `core/`: API de mensageria, envelope, validações e o contrato do servidor usado nos testes.
+    - `test/`: classes base e auxiliar dos testes de mensageria dos serviços, iguais em qualquer ferramenta.
+    - `kafka/`: tudo o que é próprio do Kafka, com a implementação da API em `implementation/` e o servidor em container para os testes dos serviços em `test/`.
+
+    As pastas `test/` são módulos publicados para os serviços. Os testes do próprio starter ficam no `src/test/` de cada módulo.
 - `.github/workflows/`: pipelines de CI (`ci.yml`) e publicação de pacote no GitHub Packages (`release.yml`).
 
 ## Uso local
