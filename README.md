@@ -1,8 +1,16 @@
 # java-service-starter
 
-Biblioteca Spring Boot starter (`org.minervascholar:minerva-service-starter`) compartilhada pelos microsserviços Java do projeto **Minerva-Scholar** (Java 21 LTS, Spring Boot `4.1.3`).
+Bibliotecas Spring Boot compartilhadas pelos microsserviços Java do projeto **Minerva-Scholar** (Java 21 LTS, Spring Boot `4.1.3`).
 
-## O que fornece
+## Módulos
+
+| Módulo (`org.minervascholar`) | Quem declara |
+| --- | --- |
+| `minerva-service-starter` | Todos os serviços |
+
+Os módulos saem na mesma release, sempre com a mesma versão. O `minerva-service-starter-parent` guarda a configuração comum do build e não é declarado pelos serviços.
+
+## O que o `minerva-service-starter` fornece
 
 Auto-configuração ativada automaticamente em aplicações web Servlet (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`):
 
@@ -55,14 +63,13 @@ O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos ser
 
 ## Estrutura
 
-- `src/main/java/`: código da auto-configuração e utilitários web compartilhados (`web/`), política de acesso (`access/`), padrão do pool de conexões (`database/`), clients HTTP (`client/`), documentação OpenAPI (`openapi/`) e apoio a testes dos serviços (`testing/`).
-- `src/main/resources/`: registro de auto-configuração e dos `EnvironmentPostProcessor` do Spring Boot.
-- `src/test/java/`: testes de auto-configuração, extração de cabeçalhos, política de acesso, OpenAPI, RFC 9457, dependências fora do ar, clients HTTP e precedência de handlers.
+- `pom.xml`: configuração comum do build e lista dos módulos.
+- `minerva-service-starter/`: auto-configuração e utilitários web compartilhados (`web/`), política de acesso (`access/`), padrão do pool de conexões (`database/`), clients HTTP (`client/`), documentação OpenAPI (`openapi/`) e apoio a testes dos serviços (`testing/`).
 - `.github/workflows/`: pipelines de CI (`ci.yml`) e publicação de pacote no GitHub Packages (`release.yml`).
 
 ## Uso local
 
-Para compilar, executar os testes e instalar no repositório Maven local (`~/.m2`):
+Os testes usam containers do PostgreSQL e precisam de um daemon Docker ativo. Para compilar, executar os testes e instalar no repositório Maven local (`~/.m2`):
 
 ```bash
 ./mvnw install
