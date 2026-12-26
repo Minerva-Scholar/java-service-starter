@@ -1,5 +1,6 @@
 package org.minervascholar.starter.messaging;
 
+import jakarta.validation.Validator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -12,10 +13,11 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.Environment;
 
-@AutoConfiguration
+@AutoConfiguration(after = ValidationAutoConfiguration.class)
 @EnableConfigurationProperties(MessagingProperties.class)
 public class MessagingAutoConfiguration {
 
@@ -46,8 +48,8 @@ public class MessagingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public TopicNames topicNames(MessagingProperties properties) {
-        return new TopicNames(properties.topicPrefix());
+    public TopicNames topicNames(MessagingProperties properties, @Value("${spring.application.name}") String service) {
+        return new TopicNames(properties.topicPrefix(), service);
     }
 
     @Bean
@@ -65,5 +67,22 @@ public class MessagingAutoConfiguration {
     @ConditionalOnMissingBean
     public MessagePublisher messagePublisher(EnvelopeSerializer envelopeSerializer, MessageTransport transport) {
         return new DirectMessagePublisher(envelopeSerializer, transport);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MessageConsumers messageConsumers(
+            ObjectProvider<MessageConsumer> consumers,
+            PayloadProtection payloadProtection
+    ) {
+        MessageConsumers messageConsumers = new MessageConsumers(consumers.stream().toList());
+        messageConsumers.all().forEach(consumer -> payloadProtection.requireConsistent(consumer.topic()));
+        return messageConsumers;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MessageProcessor messageProcessor(PayloadProtection payloadProtection, Validator validator) {
+        return new MessageProcessor(payloadProtection, validator);
     }
 }

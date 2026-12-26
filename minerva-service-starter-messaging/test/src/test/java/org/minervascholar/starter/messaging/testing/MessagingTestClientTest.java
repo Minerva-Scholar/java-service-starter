@@ -30,6 +30,7 @@ class MessagingTestClientTest {
 
     private static final MessageTopic TOPIC = MessageTopic.events("people.affiliation.v1");
     private static final String PREFIX = "test-1";
+    private static final String SERVICE = "auth";
     private static final String TOPIC_ON_SERVER = PREFIX + "." + TOPIC.name();
     private static final MessageTopic OTHER_SERVICE_TOPIC = MessageTopic.commands("notification.email.v1");
     private static final String OTHER_TOPIC_ON_SERVER = PREFIX + "." + OTHER_SERVICE_TOPIC.name();
@@ -115,7 +116,7 @@ class MessagingTestClientTest {
     private MessagingTestClient client(Duration limit) {
         return new MessagingTestClient(
                 connection,
-                new TopicNames(PREFIX),
+                new TopicNames(PREFIX, SERVICE),
                 new TopicDeclarations(List.of(TopicDeclaration.of(TOPIC))),
                 new PayloadProtection(Map.of()),
                 limit,

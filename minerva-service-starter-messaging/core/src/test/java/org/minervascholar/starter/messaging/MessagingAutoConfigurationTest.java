@@ -22,6 +22,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.ClassUtils;
 
@@ -30,6 +31,8 @@ class MessagingAutoConfigurationTest {
     private static final MessageTopic TOPIC = MessageTopic.events("people.affiliation.v1");
     private static final String KEY = "7";
     private static final Message MESSAGE = Message.of("people.affiliation.activated", KEY, Map.of("personId", 7));
+    private static final MessageConsumer CONSUMER =
+            MessageConsumer.of(TOPIC).on("people.affiliation.activated", Map.class, message -> { });
     private static final String KAFKA_CLIENT = "org.apache.kafka.clients.producer.Producer";
 
     private static final MessageTopic PROTECTED_TOPIC = TOPIC.protectedContent();
@@ -44,7 +47,7 @@ class MessagingAutoConfigurationTest {
     private final List<String> sentKeys = new ArrayList<>();
     private final List<String> sentBodies = new ArrayList<>();
     private final ApplicationContextRunner withoutTool = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(MessagingAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(ValidationAutoConfiguration.class, MessagingAutoConfiguration.class))
             .withPropertyValues("spring.application.name=people");
     private final ApplicationContextRunner withTool = withoutTool
             .withBean(MessageTransport.class, () -> (topic, key, body) -> {
@@ -121,6 +124,30 @@ class MessagingAutoConfigurationTest {
                 .run(context -> assertThat(context).getFailure().rootCause()
                         .hasMessageContaining(TOPIC.name())
                         .hasMessageContaining("retention"));
+    }
+
+    @Test
+    void doesNotStartWithTwoConsumersOfTheSameTopic() {
+        withTool.withBean("first", MessageConsumer.class, () -> CONSUMER)
+                .withBean("second", MessageConsumer.class, () -> CONSUMER)
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining(TOPIC.name())
+                        .hasMessageContaining("more than one"));
+    }
+
+    @Test
+    void doesNotStartWithAConsumerThatHandlesNothing() {
+        withTool.withBean(MessageConsumer.class, () -> MessageConsumer.of(TOPIC)).run(context ->
+                assertThat(context).getFailure().rootCause().hasMessageContaining("handles nothing"));
+    }
+
+    @Test
+    void doesNotStartWithTheConsumerOfAProtectedTopicWithoutAKey() {
+        withTool.withBean(MessageConsumer.class, () -> MessageConsumer.of(PROTECTED_TOPIC)
+                        .on("people.affiliation.activated", Map.class, message -> { }))
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining(TOPIC.name())
+                        .hasMessageContaining("no key"));
     }
 
     @Test

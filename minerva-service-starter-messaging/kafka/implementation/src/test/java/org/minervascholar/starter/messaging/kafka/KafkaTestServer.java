@@ -20,6 +20,7 @@ import org.minervascholar.starter.messaging.kafka.testing.KafkaMessagingTestServ
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
 import org.testcontainers.kafka.KafkaContainer;
 
 final class KafkaTestServer {
@@ -49,6 +50,7 @@ final class KafkaTestServer {
         return new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
                         KafkaAutoConfiguration.class,
+                        ValidationAutoConfiguration.class,
                         MessagingAutoConfiguration.class,
                         KafkaMessagingAutoConfiguration.class
                 ))

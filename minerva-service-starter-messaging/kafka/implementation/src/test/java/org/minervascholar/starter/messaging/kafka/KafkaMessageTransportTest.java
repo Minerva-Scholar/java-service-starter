@@ -45,7 +45,7 @@ class KafkaMessageTransportTest {
     private final Admin admin = mock(Admin.class);
     private final KafkaMessageTransport transport = new KafkaMessageTransport(
             new KafkaConnection(producers::poll, () -> admin, PUBLISH_TIMEOUT),
-            new TopicNames("")
+            new TopicNames("", "people")
     );
 
     @BeforeEach
