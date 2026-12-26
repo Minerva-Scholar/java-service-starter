@@ -54,6 +54,22 @@ class MessagingAutoConfigurationTest {
     }
 
     @Test
+    void separatesTheInstallationsByPrefix() {
+        withTool.run(context -> assertThat(context.getBean(TopicNames.class).onServer(TOPIC)).isEqualTo(TOPIC.name()));
+        withTool.withPropertyValues("minerva.messaging.topic-prefix=insta").run(context ->
+                assertThat(context.getBean(TopicNames.class).onServer(TOPIC)).isEqualTo("insta." + TOPIC.name()));
+    }
+
+    @Test
+    void refusesTwoDeclarationsOfTheSameTopic() {
+        withTool.withBean("first", TopicDeclaration.class, () -> TopicDeclaration.of(TOPIC))
+                .withBean("second", TopicDeclaration.class, () -> TopicDeclaration.of(TOPIC).withParallelism(1))
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining(TOPIC.name())
+                        .hasMessageContaining("more than once"));
+    }
+
+    @Test
     void doesNotStartWithoutATool() {
         withoutTool.run(context -> assertThat(context).getFailure()
                 .rootCause()
