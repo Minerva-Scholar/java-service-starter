@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,9 @@ class MessagingAutoConfigurationTest {
     private static final Message MESSAGE = Message.of("people.affiliation.activated", KEY, Map.of("personId", 7));
     private static final String KAFKA_CLIENT = "org.apache.kafka.clients.producer.Producer";
 
+    private static final MessageTopic PROTECTED_TOPIC = TOPIC.protectedContent();
+    private static final TopicDeclaration PROTECTED_DECLARATION =
+            TopicDeclaration.of(PROTECTED_TOPIC).withRetention(Duration.ofHours(24));
     private static final String CURRENT_KEY = "minerva.messaging.secret-keys.[people.affiliation.v1].current=";
     private static final String KEYS = "minerva.messaging.secret-keys.[people.affiliation.v1].keys=";
     private static final String KEY_ID = "2026-12";
@@ -37,11 +42,15 @@ class MessagingAutoConfigurationTest {
     private static final String KEY_FRAGMENT = SECRET_KEY.substring(8, 24);
 
     private final List<String> sentKeys = new ArrayList<>();
+    private final List<String> sentBodies = new ArrayList<>();
     private final ApplicationContextRunner withoutTool = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(MessagingAutoConfiguration.class))
             .withPropertyValues("spring.application.name=people");
     private final ApplicationContextRunner withTool = withoutTool
-            .withBean(MessageTransport.class, () -> (topic, key, body) -> sentKeys.add(key));
+            .withBean(MessageTransport.class, () -> (topic, key, body) -> {
+                sentKeys.add(key);
+                sentBodies.add(new String(body, StandardCharsets.UTF_8));
+            });
 
     @AfterEach
     void leaveTheTransaction() {
@@ -85,11 +94,50 @@ class MessagingAutoConfigurationTest {
     }
 
     @Test
+    void encryptsWithTheKeysOfTheConfiguration() {
+        withTool.withPropertyValues(CURRENT_KEY + "2027-03", KEYS + "2026-12=" + SECRET_KEY + ",2027-03=" + SECRET_KEY)
+                .withBean(TopicDeclaration.class, () -> PROTECTED_DECLARATION)
+                .run(context -> {
+                    context.getBean(MessagePublisher.class).publish(PROTECTED_TOPIC, MESSAGE);
+
+                    assertThat(sentBodies).singleElement().asString()
+                            .contains("\"keyId\":\"2027-03\"")
+                            .doesNotContain("personId");
+                });
+    }
+
+    @Test
+    void doesNotStartWithAProtectedTopicWithoutAKey() {
+        withTool.withBean(TopicDeclaration.class, () -> PROTECTED_DECLARATION).run(context ->
+                assertThat(context).getFailure().rootCause().hasMessageContaining(TOPIC.name()).hasMessageContaining("no key"));
+        withTool.withPropertyValues(CURRENT_KEY, KEYS).run(context ->
+                assertThat(context).getFailure().rootCause().hasMessageContaining(TOPIC.name()).hasMessageContaining("no key"));
+    }
+
+    @Test
+    void doesNotStartWithAProtectedTopicThatKeepsMessagesForTheDefaultTime() {
+        withTool.withPropertyValues(CURRENT_KEY + "2026-12", KEYS + "2026-12=" + SECRET_KEY)
+                .withBean(TopicDeclaration.class, () -> TopicDeclaration.of(PROTECTED_TOPIC))
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining(TOPIC.name())
+                        .hasMessageContaining("retention"));
+    }
+
+    @Test
     void doesNotStartWithATopicWithoutBrackets() {
         withTool.withPropertyValues(
                         "minerva.messaging.secret-keys.people.affiliation.v1.current=" + KEY_ID,
                         "minerva.messaging.secret-keys.people.affiliation.v1.keys=" + KEY_ID + "=" + SECRET_KEY)
                 .run(context -> assertThat(context).getFailure().rootCause().hasMessageContaining("brackets"));
+    }
+
+    @Test
+    void doesNotStartWhenADeclaredTopicHasAKeyAndIsNotProtected() {
+        withTool.withPropertyValues(CURRENT_KEY + KEY_ID, KEYS + KEY_ID + "=" + SECRET_KEY)
+                .withBean(TopicDeclaration.class, () -> TopicDeclaration.of(TOPIC))
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining(TOPIC.name())
+                        .hasMessageContaining("protectedContent()"));
     }
 
     @ParameterizedTest

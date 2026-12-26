@@ -12,6 +12,7 @@ import org.apache.kafka.common.config.TopicConfig;
 import org.apache.kafka.common.errors.NotEnoughReplicasException;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.MessagingAvailability;
+import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicNames;
 import org.minervascholar.starter.web.ServiceUnavailableException;
 
@@ -21,14 +22,21 @@ public class KafkaMessagingAvailability implements MessagingAvailability {
 
     private final KafkaConnection connection;
     private final TopicNames topicNames;
+    private final PayloadProtection payloadProtection;
 
-    public KafkaMessagingAvailability(KafkaConnection connection, TopicNames topicNames) {
+    public KafkaMessagingAvailability(
+            KafkaConnection connection,
+            TopicNames topicNames,
+            PayloadProtection payloadProtection
+    ) {
         this.connection = connection;
         this.topicNames = topicNames;
+        this.payloadProtection = payloadProtection;
     }
 
     @Override
     public void requireAvailable(MessageTopic topic) {
+        payloadProtection.requireConsistent(topic);
         try {
             requireWritable(topicNames.onServer(topic));
         } catch (KafkaException exception) {

@@ -4,6 +4,7 @@ import org.minervascholar.starter.messaging.MessageTransport;
 import org.minervascholar.starter.messaging.MessagingAutoConfiguration;
 import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.MessagingProperties;
+import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
@@ -38,8 +39,12 @@ public class KafkaMessagingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public MessagingAvailability messagingAvailability(KafkaConnection connection, TopicNames topicNames) {
-        return new KafkaMessagingAvailability(connection, topicNames);
+    public MessagingAvailability messagingAvailability(
+            KafkaConnection connection,
+            TopicNames topicNames,
+            PayloadProtection payloadProtection
+    ) {
+        return new KafkaMessagingAvailability(connection, topicNames, payloadProtection);
     }
 
     @Bean

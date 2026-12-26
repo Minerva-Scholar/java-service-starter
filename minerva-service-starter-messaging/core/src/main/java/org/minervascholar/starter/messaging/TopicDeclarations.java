@@ -14,6 +14,11 @@ public class TopicDeclarations {
             if (!names.add(declaration.topic().name())) {
                 throw new IllegalStateException("Topic '" + declaration.topic() + "' is declared more than once.");
             }
+            if (declaration.topic().isProtected()
+                    && declaration.retention().compareTo(TopicDeclaration.DEFAULT_RETENTION) >= 0) {
+                throw new IllegalStateException("Topic '" + declaration.topic() + "' is protected and must declare a "
+                        + "retention shorter than " + TopicDeclaration.DEFAULT_RETENTION.toDays() + " days.");
+            }
         }
         this.all = List.copyOf(declarations);
     }

@@ -12,6 +12,7 @@ import org.awaitility.core.ConditionTimeoutException;
 import org.minervascholar.starter.messaging.EnvelopeSerializer;
 import org.minervascholar.starter.messaging.Message;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
 import org.minervascholar.starter.messaging.testing.MessagingTestConnection.StoredMessage;
@@ -32,24 +33,31 @@ public final class MessagingTestClient implements AutoCloseable {
     private final TopicDeclarations declarations;
     private final Duration preparationLimit;
     private final Duration messageLimit;
-    private final EnvelopeSerializer envelopeSerializer = new EnvelopeSerializer(PRODUCER);
+    private final EnvelopeSerializer envelopeSerializer;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final Set<String> topics = new HashSet<>();
 
-    MessagingTestClient(MessagingTestConnection connection, TopicNames topicNames, TopicDeclarations declarations) {
-        this(connection, topicNames, declarations, PREPARATION_LIMIT, MESSAGE_LIMIT);
+    MessagingTestClient(
+            MessagingTestConnection connection,
+            TopicNames topicNames,
+            TopicDeclarations declarations,
+            PayloadProtection payloadProtection
+    ) {
+        this(connection, topicNames, declarations, payloadProtection, PREPARATION_LIMIT, MESSAGE_LIMIT);
     }
 
     MessagingTestClient(
             MessagingTestConnection connection,
             TopicNames topicNames,
             TopicDeclarations declarations,
+            PayloadProtection payloadProtection,
             Duration preparationLimit,
             Duration messageLimit
     ) {
         this.connection = connection;
         this.topicNames = topicNames;
         this.declarations = declarations;
+        this.envelopeSerializer = new EnvelopeSerializer(PRODUCER, payloadProtection);
         this.preparationLimit = preparationLimit;
         this.messageLimit = messageLimit;
         declarations.all().forEach(declaration -> topics.add(topicNames.onServer(declaration.topic())));

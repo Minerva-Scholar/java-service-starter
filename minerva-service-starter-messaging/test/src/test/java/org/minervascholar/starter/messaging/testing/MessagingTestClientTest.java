@@ -15,9 +15,11 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclaration;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
@@ -115,6 +117,7 @@ class MessagingTestClientTest {
                 connection,
                 new TopicNames(PREFIX),
                 new TopicDeclarations(List.of(TopicDeclaration.of(TOPIC))),
+                new PayloadProtection(Map.of()),
                 limit,
                 limit
         );

@@ -37,8 +37,11 @@ public class MessagingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public EnvelopeSerializer envelopeSerializer(@Value("${spring.application.name}") String service) {
-        return new EnvelopeSerializer(service);
+    public EnvelopeSerializer envelopeSerializer(
+            @Value("${spring.application.name}") String service,
+            PayloadProtection payloadProtection
+    ) {
+        return new EnvelopeSerializer(service, payloadProtection);
     }
 
     @Bean
@@ -49,8 +52,13 @@ public class MessagingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public TopicDeclarations topicDeclarations(ObjectProvider<TopicDeclaration> declarations) {
-        return new TopicDeclarations(declarations.stream().toList());
+    public TopicDeclarations topicDeclarations(
+            ObjectProvider<TopicDeclaration> declarations,
+            PayloadProtection payloadProtection
+    ) {
+        TopicDeclarations topicDeclarations = new TopicDeclarations(declarations.stream().toList());
+        topicDeclarations.all().forEach(declaration -> payloadProtection.requireConsistent(declaration.topic()));
+        return topicDeclarations;
     }
 
     @Bean
