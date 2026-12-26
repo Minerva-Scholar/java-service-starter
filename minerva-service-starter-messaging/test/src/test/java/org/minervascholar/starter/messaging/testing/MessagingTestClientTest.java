@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.minervascholar.starter.messaging.MessageConsumer;
+import org.minervascholar.starter.messaging.MessageConsumers;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclaration;
@@ -61,6 +63,21 @@ class MessagingTestClientTest {
         client.startTest();
 
         verify(connection).startTest(Set.of(TOPIC_ON_SERVER, OTHER_TOPIC_ON_SERVER));
+    }
+
+    @Test
+    void preparesTheConsumedTopicsAndTheirDeadLetters() {
+        MessageConsumer consumer = MessageConsumer.of(OTHER_SERVICE_TOPIC)
+                .on("notification.email.send", Map.class, message -> { });
+        String deadLetters = OTHER_TOPIC_ON_SERVER + "." + SERVICE + ".dlt";
+        when(connection.isReady(TOPIC_ON_SERVER)).thenReturn(true);
+        when(connection.isReady(OTHER_TOPIC_ON_SERVER)).thenReturn(false, true);
+        when(connection.isReady(deadLetters)).thenReturn(false, true);
+
+        client(LONG_LIMIT, consumer).startTest();
+
+        verify(connection).createTopic(OTHER_TOPIC_ON_SERVER);
+        verify(connection).startTest(Set.of(TOPIC_ON_SERVER, OTHER_TOPIC_ON_SERVER, deadLetters));
     }
 
     @Test
@@ -113,11 +130,12 @@ class MessagingTestClientTest {
         }
     }
 
-    private MessagingTestClient client(Duration limit) {
+    private MessagingTestClient client(Duration limit, MessageConsumer... consumers) {
         return new MessagingTestClient(
                 connection,
                 new TopicNames(PREFIX, SERVICE),
                 new TopicDeclarations(List.of(TopicDeclaration.of(TOPIC))),
+                new MessageConsumers(List.of(consumers)),
                 new PayloadProtection(Map.of()),
                 limit,
                 limit

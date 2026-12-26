@@ -1,16 +1,18 @@
 package org.minervascholar.starter.messaging.testing;
 
-import static org.awaitility.Awaitility.await;
-
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import org.awaitility.Awaitility;
 import org.awaitility.core.ConditionTimeoutException;
 import org.minervascholar.starter.messaging.EnvelopeSerializer;
 import org.minervascholar.starter.messaging.Message;
+import org.minervascholar.starter.messaging.MessageConsumers;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclarations;
@@ -33,6 +35,7 @@ public final class MessagingTestClient implements AutoCloseable {
     private final MessagingTestConnection connection;
     private final TopicNames topicNames;
     private final TopicDeclarations declarations;
+    private final MessageConsumers consumers;
     private final Duration preparationLimit;
     private final Duration messageLimit;
     private final PayloadProtection payloadProtection;
@@ -44,15 +47,17 @@ public final class MessagingTestClient implements AutoCloseable {
             MessagingTestConnection connection,
             TopicNames topicNames,
             TopicDeclarations declarations,
+            MessageConsumers consumers,
             PayloadProtection payloadProtection
     ) {
-        this(connection, topicNames, declarations, payloadProtection, PREPARATION_LIMIT, MESSAGE_LIMIT);
+        this(connection, topicNames, declarations, consumers, payloadProtection, PREPARATION_LIMIT, MESSAGE_LIMIT);
     }
 
     MessagingTestClient(
             MessagingTestConnection connection,
             TopicNames topicNames,
             TopicDeclarations declarations,
+            MessageConsumers consumers,
             PayloadProtection payloadProtection,
             Duration preparationLimit,
             Duration messageLimit
@@ -60,6 +65,7 @@ public final class MessagingTestClient implements AutoCloseable {
         this.connection = connection;
         this.topicNames = topicNames;
         this.declarations = declarations;
+        this.consumers = consumers;
         this.payloadProtection = payloadProtection;
         this.envelopeSerializer = new EnvelopeSerializer(PRODUCER, payloadProtection);
         this.preparationLimit = preparationLimit;
@@ -70,7 +76,7 @@ public final class MessagingTestClient implements AutoCloseable {
     public void createTopic(MessageTopic topic) {
         if (!connection.isReady(topicNames.onServer(topic))) {
             connection.createTopic(topicNames.onServer(topic));
-            awaitReady(topic);
+            awaitReady(topicNames.onServer(topic));
         }
         topics.add(topicNames.onServer(topic));
     }
@@ -85,19 +91,7 @@ public final class MessagingTestClient implements AutoCloseable {
     }
 
     public List<PublishedMessage> awaitMessages(MessageTopic topic, int count) {
-        List<PublishedMessage> found = new ArrayList<>();
-        try {
-            await().pollInSameThread().atMost(messageLimit).pollInterval(POLL).until(() -> {
-                found.clear();
-                found.addAll(messages(topic));
-                return found.size() >= count;
-            });
-            return List.copyOf(found);
-        } catch (ConditionTimeoutException timeout) {
-            throw new AssertionError("Expected " + count + " messages in topic '" + topic + "' within "
-                    + messageLimit.toMillis() + " ms, but found " + found.size() + ": "
-                    + found.stream().map(PublishedMessage::eventType).toList(), timeout);
-        }
+        return await(count, "messages in topic '" + topic + "'", () -> messages(topic), PublishedMessage::eventType);
     }
 
     public List<PublishedMessage> messages(MessageTopic topic) {
@@ -106,8 +100,23 @@ public final class MessagingTestClient implements AutoCloseable {
                 .toList();
     }
 
+    public List<StoredMessage> awaitDeadLetters(MessageTopic topic, int count) {
+        return await(count, "dead letters of topic '" + topic + "'", () -> deadLetters(topic), StoredMessage::key);
+    }
+
+    public List<StoredMessage> deadLetters(MessageTopic topic) {
+        return connection.messagesOfTheTest(topicNames.deadLetterOnServer(topic));
+    }
+
+    // O consumidor espera o tópico, que em uma instalação real é criado pelo serviço dono.
     void startTest() {
-        declarations.all().forEach(declaration -> awaitReady(declaration.topic()));
+        declarations.all().forEach(declaration -> awaitReady(topicNames.onServer(declaration.topic())));
+        consumers.all().forEach(consumer -> createTopic(consumer.topic()));
+        consumers.all().forEach(consumer -> {
+            String deadLetterTopic = topicNames.deadLetterOnServer(consumer.topic());
+            awaitReady(deadLetterTopic);
+            topics.add(deadLetterTopic);
+        });
         connection.startTest(Set.copyOf(topics));
     }
 
@@ -144,12 +153,27 @@ public final class MessagingTestClient implements AutoCloseable {
         }
     }
 
-    private void awaitReady(MessageTopic topic) {
+    private <T> List<T> await(int count, String expected, Supplier<List<T>> reading, Function<T, String> description) {
+        List<T> found = new ArrayList<>();
         try {
-            await().pollInSameThread().atMost(preparationLimit).pollInterval(POLL)
-                    .until(() -> connection.isReady(topicNames.onServer(topic)));
+            Awaitility.await().pollInSameThread().atMost(messageLimit).pollInterval(POLL).until(() -> {
+                found.clear();
+                found.addAll(reading.get());
+                return found.size() >= count;
+            });
+            return List.copyOf(found);
         } catch (ConditionTimeoutException timeout) {
-            throw new AssertionError("Topic '" + topic + "' was not ready within " + preparationLimit.toMillis()
+            throw new AssertionError("Expected " + count + " " + expected + " within " + messageLimit.toMillis()
+                    + " ms, but found " + found.size() + ": " + found.stream().map(description).toList(), timeout);
+        }
+    }
+
+    private void awaitReady(String topicOnServer) {
+        try {
+            Awaitility.await().pollInSameThread().atMost(preparationLimit).pollInterval(POLL)
+                    .until(() -> connection.isReady(topicOnServer));
+        } catch (ConditionTimeoutException timeout) {
+            throw new AssertionError("Topic '" + topicOnServer + "' was not ready within " + preparationLimit.toMillis()
                     + " ms. The log of the service shows why it could not be created.", timeout);
         }
     }
