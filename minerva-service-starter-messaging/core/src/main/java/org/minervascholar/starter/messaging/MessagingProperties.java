@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 public record MessagingProperties(
         @DefaultValue("") String topicPrefix,
         @DefaultValue("5s") Duration publishTimeout,
+        @DefaultValue ConsumerProperties consumer,
         @DefaultValue Map<String, TopicSecretKeys> secretKeys
 ) {
 
@@ -27,6 +28,9 @@ public record MessagingProperties(
         if (publishTimeout.compareTo(MIN_PUBLISH_TIMEOUT) < 0) {
             throw new IllegalArgumentException("minerva.messaging.publish-timeout must be at least 1 second.");
         }
+    }
+
+    public record ConsumerProperties(@DefaultValue("true") boolean enabled) {
     }
 
     // O conteúdo é validado fora daqui: no erro de uma propriedade, o Spring escreve o valor dela no log.

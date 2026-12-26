@@ -1,6 +1,8 @@
 package org.minervascholar.starter.messaging.testing;
 
+import java.util.List;
 import org.minervascholar.starter.messaging.MessageConsumers;
+import org.minervascholar.starter.messaging.MessagingProperties;
 import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
@@ -15,13 +17,14 @@ class MessagingTestConfiguration {
             TopicNames topicNames,
             TopicDeclarations declarations,
             MessageConsumers consumers,
-            PayloadProtection payloadProtection
+            PayloadProtection payloadProtection,
+            MessagingProperties properties
     ) {
         return new MessagingTestClient(
                 MessagingTestEnvironment.server().connect(MessagingTestClient.MESSAGE_LIMIT),
                 topicNames,
                 declarations,
-                consumers,
+                properties.consumer().enabled() ? consumers : new MessageConsumers(List.of()),
                 payloadProtection
         );
     }

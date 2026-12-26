@@ -7,6 +7,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.minervascholar.starter.messaging.MessagingProperties.ConsumerProperties;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration;
@@ -21,7 +22,9 @@ class MessagingPropertiesTest {
     @Test
     void usesTheDefaults() {
         runner.run(context -> assertThat(context.getBean(MessagingProperties.class))
-                .isEqualTo(new MessagingProperties("", Duration.ofSeconds(5), Map.of())));
+                .isEqualTo(new MessagingProperties(
+                        "", Duration.ofSeconds(5), new ConsumerProperties(true), Map.of()
+                )));
     }
 
     @Test

@@ -21,6 +21,7 @@ import org.apache.kafka.common.config.TopicConfig;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.minervascholar.starter.messaging.EnvelopeSerializer;
 import org.minervascholar.starter.messaging.Message;
 import org.minervascholar.starter.messaging.MessageConsumer;
@@ -28,18 +29,24 @@ import org.minervascholar.starter.messaging.MessageConsumers;
 import org.minervascholar.starter.messaging.MessageHandler;
 import org.minervascholar.starter.messaging.MessageProcessor;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.MessagePublisher;
+import org.minervascholar.starter.messaging.MessagingAvailability;
+import org.minervascholar.starter.messaging.MessagingProperties;
 import org.minervascholar.starter.messaging.PayloadProtection;
 import org.minervascholar.starter.messaging.RejectedMessageException;
 import org.minervascholar.starter.messaging.TopicDeclaration;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.ProducerFactory;
 
 @Timeout(60)
+@ExtendWith(OutputCaptureExtension.class)
 class MessageConsumptionTest {
 
     private static final Duration LIMIT = Duration.ofSeconds(30);
@@ -301,6 +308,40 @@ class MessageConsumptionTest {
         }
     }
 
+    @Test
+    void leavesTheMessagesToAnotherInstanceWhenTheConsumptionIsOff(CapturedOutput output) {
+        List<Integer> handledByTheOther = new CopyOnWriteArrayList<>();
+
+        consuming(recording())
+                .withBean(TopicDeclaration.class, () -> TopicDeclaration.of(topic))
+                .withPropertyValues("minerva.messaging.consumer.enabled=false")
+                .run(off -> {
+                    await().atMost(LIMIT).until(() -> KafkaTestServer.exists(admin, topic.name()));
+                    off.getBean(MessagingAvailability.class).requireAvailable(topic);
+                    off.getBean(MessagePublisher.class).publish(topic, message(1));
+
+                    await().during(OBSERVATION).atMost(LIMIT).until(() -> handled.isEmpty() && confirmed() == 0
+                            && !KafkaTestServer.exists(admin, deadLetterTopic));
+                    assertThat(output).contains("The consumption is turned off");
+
+                    consuming(message -> handledByTheOther.add(message.payload().number())).run(on -> {
+                        await().atMost(LIMIT).until(() -> confirmed() == 1);
+                        assertThat(readers()).isEqualTo(1);
+                    });
+                });
+
+        assertThat(handledByTheOther).containsExactly(1);
+        assertThat(handled).isEmpty();
+    }
+
+    private long readers() throws Exception {
+        return admin.describeConsumerGroups(List.of(KafkaTestServer.SERVICE)).all().get()
+                .get(KafkaTestServer.SERVICE).members().stream()
+                .filter(member -> member.assignment().topicPartitions().stream()
+                        .anyMatch(partition -> partition.topic().equals(topic.name())))
+                .count();
+    }
+
     private static String keyOfPartition(int partition) {
         return IntStream.iterate(0, number -> number + 1)
                 .mapToObj(number -> "key-" + number)
@@ -385,7 +426,8 @@ class MessageConsumptionTest {
                 TopicNames topicNames,
                 TopicDeclarations declarations,
                 MessageConsumers consumers,
-                MessageProcessor processor
+                MessageProcessor processor,
+                MessagingProperties properties
         ) {
             return new KafkaMessageConsumers(
                     connection,
@@ -395,6 +437,7 @@ class MessageConsumptionTest {
                     declarations,
                     consumers,
                     processor,
+                    properties.consumer(),
                     SHORT_STOP
             );
         }

@@ -16,12 +16,17 @@ import org.minervascholar.starter.messaging.MessageConsumer;
 import org.minervascholar.starter.messaging.MessageConsumers;
 import org.minervascholar.starter.messaging.MessageProcessor;
 import org.minervascholar.starter.messaging.MessageTopic;
+import org.minervascholar.starter.messaging.MessagingProperties.ConsumerProperties;
 import org.minervascholar.starter.messaging.TopicDeclaration;
 import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 
 public class KafkaMessageConsumers implements SmartLifecycle {
+
+    private static final Logger log = LoggerFactory.getLogger(KafkaMessageConsumers.class);
 
     // Abaixo do limite padrão do Spring para o encerramento, que é de 30 segundos.
     private static final Duration STOP_LIMIT = Duration.ofSeconds(15);
@@ -37,6 +42,7 @@ public class KafkaMessageConsumers implements SmartLifecycle {
     private final MessageConsumers consumers;
     private final MessageProcessor processor;
     private final Duration stopLimit;
+    private final ConsumerProperties properties;
     private List<KafkaDeadLetters> deadLetters = List.of();
     private volatile List<KafkaConsumerWorker> workers = List.of();
 
@@ -47,7 +53,8 @@ public class KafkaMessageConsumers implements SmartLifecycle {
             TopicNames topicNames,
             TopicDeclarations declarations,
             MessageConsumers consumers,
-            MessageProcessor processor
+            MessageProcessor processor,
+            ConsumerProperties properties
     ) {
         this(
                 connection,
@@ -57,6 +64,7 @@ public class KafkaMessageConsumers implements SmartLifecycle {
                 declarations,
                 consumers,
                 processor,
+                properties,
                 STOP_LIMIT
         );
     }
@@ -69,6 +77,7 @@ public class KafkaMessageConsumers implements SmartLifecycle {
             TopicDeclarations declarations,
             MessageConsumers consumers,
             MessageProcessor processor,
+            ConsumerProperties properties,
             Duration stopLimit
     ) {
         this.connection = connection;
@@ -78,11 +87,16 @@ public class KafkaMessageConsumers implements SmartLifecycle {
         this.declarations = declarations;
         this.consumers = consumers;
         this.processor = processor;
+        this.properties = properties;
         this.stopLimit = stopLimit;
     }
 
     @Override
     public void start() {
+        if (!properties.enabled()) {
+            log.info("The consumption is turned off in this instance by minerva.messaging.consumer.enabled");
+            return;
+        }
         List<KafkaConsumerWorker> starting = new ArrayList<>();
         List<KafkaDeadLetters> opened = new ArrayList<>();
         for (MessageConsumer consumer : consumers.all()) {

@@ -69,7 +69,8 @@ public class KafkaMessagingAutoConfiguration {
             TopicNames topicNames,
             TopicDeclarations declarations,
             MessageConsumers consumers,
-            MessageProcessor processor
+            MessageProcessor processor,
+            MessagingProperties properties
     ) {
         return new KafkaMessageConsumers(
                 connection,
@@ -78,7 +79,8 @@ public class KafkaMessagingAutoConfiguration {
                 topicNames,
                 declarations,
                 consumers,
-                processor
+                processor,
+                properties.consumer()
         );
     }
 }
