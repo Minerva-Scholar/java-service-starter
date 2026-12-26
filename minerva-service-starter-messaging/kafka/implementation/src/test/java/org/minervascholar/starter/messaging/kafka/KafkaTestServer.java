@@ -16,6 +16,7 @@ import org.apache.kafka.common.config.ConfigResource;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.MessagingAutoConfiguration;
+import org.minervascholar.starter.messaging.kafka.testing.KafkaMessagingTestServer;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.kafka.autoconfigure.KafkaAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -23,7 +24,7 @@ import org.testcontainers.kafka.KafkaContainer;
 
 final class KafkaTestServer {
 
-    static final String IMAGE = "apache/kafka:4.3.2";
+    static final String IMAGE = KafkaMessagingTestServer.IMAGE;
     static final String SERVICE = "people";
 
     // Criação automática ligada, que é o padrão do Kafka, e limite de tamanho, que uma instituição pode definir: o
