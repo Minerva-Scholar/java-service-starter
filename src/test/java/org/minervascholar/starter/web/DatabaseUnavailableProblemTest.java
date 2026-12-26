@@ -40,6 +40,7 @@ import org.springframework.web.bind.annotation.RestController;
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = {
         "spring.application.name=database",
+        "spring.flyway.enabled=false",
         "spring.datasource.hikari.maximum-pool-size=1",
         "spring.datasource.hikari.connection-timeout=" + DatabaseUnavailableProblemTest.POOL_TIMEOUT_MILLIS
 })

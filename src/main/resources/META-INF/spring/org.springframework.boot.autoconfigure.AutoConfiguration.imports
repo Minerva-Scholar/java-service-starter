@@ -2,3 +2,4 @@ org.minervascholar.starter.web.MinervaServiceAutoConfiguration
 org.minervascholar.starter.openapi.OpenApiAutoConfiguration
 org.minervascholar.starter.access.AccessPolicyAutoConfiguration
 org.minervascholar.starter.client.RestClientFactoryAutoConfiguration
+org.minervascholar.starter.database.MigrationAutoConfiguration

@@ -23,20 +23,26 @@ class ConnectionPoolEnvironmentPostProcessorTest {
     private static final String DATASOURCE_URL_ARGUMENT = "--spring.datasource.url=jdbc:postgresql://localhost/minerva";
     private static final Duration SERVICE_CONNECTION_TIMEOUT = Duration.ofSeconds(2);
     private static final Duration SERVICE_VALIDATION_TIMEOUT = Duration.ofMillis(500);
+    private static final Duration SERVICE_SOCKET_TIMEOUT = Duration.ofSeconds(60);
+    private static final String SOCKET_TIMEOUT_DRIVER_PROPERTY = "socketTimeout";
 
     @Test
-    void limitsPoolWaitAndValidationByDefault() {
+    void limitsPoolWaitValidationAndQueryByDefault() {
         assertThat(poolTimeouts()).isEqualTo(new PoolTimeouts(
                 ConnectionPoolEnvironmentPostProcessor.DEFAULT_CONNECTION_TIMEOUT,
-                ConnectionPoolEnvironmentPostProcessor.DEFAULT_VALIDATION_TIMEOUT));
+                ConnectionPoolEnvironmentPostProcessor.DEFAULT_VALIDATION_TIMEOUT,
+                ConnectionPoolEnvironmentPostProcessor.DEFAULT_SOCKET_TIMEOUT));
     }
 
     @Test
     void keepsTimeoutsDefinedByTheService() {
         assertThat(poolTimeouts(
                 argument(ConnectionPoolEnvironmentPostProcessor.CONNECTION_TIMEOUT_PROPERTY, SERVICE_CONNECTION_TIMEOUT),
-                argument(ConnectionPoolEnvironmentPostProcessor.VALIDATION_TIMEOUT_PROPERTY, SERVICE_VALIDATION_TIMEOUT)
-        )).isEqualTo(new PoolTimeouts(SERVICE_CONNECTION_TIMEOUT, SERVICE_VALIDATION_TIMEOUT));
+                argument(ConnectionPoolEnvironmentPostProcessor.VALIDATION_TIMEOUT_PROPERTY, SERVICE_VALIDATION_TIMEOUT),
+                "--" + ConnectionPoolEnvironmentPostProcessor.SOCKET_TIMEOUT_PROPERTY
+                        + "=" + SERVICE_SOCKET_TIMEOUT.toSeconds()
+        )).isEqualTo(new PoolTimeouts(
+                SERVICE_CONNECTION_TIMEOUT, SERVICE_VALIDATION_TIMEOUT, SERVICE_SOCKET_TIMEOUT));
     }
 
     @Test
@@ -67,7 +73,9 @@ class ConnectionPoolEnvironmentPostProcessorTest {
     private static PoolTimeouts poolTimeouts(String... serviceArguments) {
         return withDataSource(dataSource -> new PoolTimeouts(
                 Duration.ofMillis(dataSource.getConnectionTimeout()),
-                Duration.ofMillis(dataSource.getValidationTimeout())
+                Duration.ofMillis(dataSource.getValidationTimeout()),
+                Duration.ofSeconds(Long.parseLong(
+                        dataSource.getDataSourceProperties().getProperty(SOCKET_TIMEOUT_DRIVER_PROPERTY)))
         ), serviceArguments);
     }
 
@@ -89,7 +97,7 @@ class ConnectionPoolEnvironmentPostProcessorTest {
     public static class ServiceExceptionOverride implements SQLExceptionOverride {
     }
 
-    private record PoolTimeouts(Duration connection, Duration validation) {
+    private record PoolTimeouts(Duration connection, Duration validation, Duration socket) {
     }
 
     @Configuration(proxyBeanMethods = false)

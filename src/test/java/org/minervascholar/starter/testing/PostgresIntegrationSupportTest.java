@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-@TestPropertySource(properties = "spring.application.name=support")
+@TestPropertySource(properties = {"spring.application.name=support", "spring.flyway.enabled=false"})
 class PostgresIntegrationSupportTest extends AbstractPostgresIntegrationTest {
 
     private static final String PROFILES_ENDPOINT = "/support/profiles";

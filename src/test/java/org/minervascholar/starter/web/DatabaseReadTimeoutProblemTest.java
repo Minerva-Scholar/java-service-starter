@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @TestPropertySource(properties = {
         "spring.application.name=database",
+        "spring.flyway.enabled=false",
         "spring.datasource.hikari.maximum-pool-size=2",
         "spring.datasource.hikari.data-source-properties.socketTimeout=2"
 })
