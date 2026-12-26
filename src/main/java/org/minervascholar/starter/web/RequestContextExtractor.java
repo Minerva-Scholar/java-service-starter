@@ -23,7 +23,7 @@ public class RequestContextExtractor {
         );
     }
 
-    private static String header(HttpServletRequest request, String name) {
+    static String header(HttpServletRequest request, String name) {
         String value = request.getHeader(name);
         return StringUtils.hasText(value) ? value.trim() : null;
     }

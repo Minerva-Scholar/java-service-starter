@@ -36,8 +36,14 @@ public class MinervaServiceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ObservabilityContextFilter observabilityContextFilter() {
-        return new ObservabilityContextFilter();
+    public RequestIdFilter requestIdFilter() {
+        return new RequestIdFilter();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public UserIdFilter userIdFilter() {
+        return new UserIdFilter();
     }
 
     @Configuration(proxyBeanMethods = false)
