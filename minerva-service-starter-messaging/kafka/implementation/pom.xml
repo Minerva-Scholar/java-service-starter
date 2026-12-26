@@ -8,12 +8,13 @@
         <groupId>org.minervascholar</groupId>
         <artifactId>minerva-service-starter-parent</artifactId>
         <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../../../pom.xml</relativePath>
     </parent>
 
-    <artifactId>minerva-service-starter-messaging</artifactId>
+    <artifactId>minerva-service-starter-messaging-kafka</artifactId>
 
-    <name>minerva-service-starter-messaging</name>
-    <description>Messaging support for Minerva-Scholar Java microservices</description>
+    <name>minerva-service-starter-messaging-kafka</name>
+    <description>Kafka implementation of the Minerva-Scholar messaging API</description>
 
     <dependencies>
         <dependency>
@@ -21,17 +22,24 @@
             <artifactId>minerva-service-starter-messaging-core</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- Só em execução: o código do serviço não compila contra a ferramenta. -->
         <dependency>
-            <groupId>org.minervascholar</groupId>
-            <artifactId>minerva-service-starter-messaging-kafka</artifactId>
-            <version>${project.version}</version>
-            <scope>runtime</scope>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-kafka</artifactId>
         </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-kafka</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

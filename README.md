@@ -4,12 +4,12 @@ Bibliotecas Spring Boot compartilhadas pelos microsserviços Java do projeto **M
 
 ## Módulos
 
-| Módulo (`org.minervascholar`) | Quem declara |
-| --- | --- |
-| `minerva-service-starter` | Todos os serviços |
-| `minerva-service-starter-messaging` | Só quem publica ou consome mensagens. Não tem código: traz a API e, só em execução, a ferramenta de mensageria |
-| `minerva-service-starter-messaging-core` | Nenhum serviço diretamente. É a API usada pelo código dos serviços, igual em qualquer ferramenta |
-| `minerva-service-starter-messaging-kafka` | Nenhum serviço diretamente. É a implementação da API no Kafka |
+| Módulo (`org.minervascholar`) | Pasta | Quem declara |
+| --- | --- | --- |
+| `minerva-service-starter` | `minerva-service-starter/` | Todos os serviços |
+| `minerva-service-starter-messaging` | `minerva-service-starter-messaging/starter/` | Só quem publica ou consome mensagens. Não tem código: traz a API e, só em execução, a ferramenta de mensageria |
+| `minerva-service-starter-messaging-core` | `minerva-service-starter-messaging/core/` | Nenhum serviço diretamente. É a API usada pelo código dos serviços, igual em qualquer ferramenta |
+| `minerva-service-starter-messaging-kafka` | `minerva-service-starter-messaging/kafka/implementation/` | Nenhum serviço diretamente. É a implementação da API no Kafka |
 
 Os módulos saem na mesma release, sempre com a mesma versão. O `minerva-service-starter-parent` guarda a configuração comum do build e não é declarado pelos serviços.
 
@@ -109,9 +109,10 @@ O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos ser
 
 - `pom.xml`: configuração comum do build e lista dos módulos.
 - `minerva-service-starter/`: auto-configuração e utilitários web compartilhados (`web/`), política de acesso (`access/`), padrão do pool de conexões (`database/`), clients HTTP (`client/`), documentação OpenAPI (`openapi/`) e apoio a testes dos serviços (`testing/`).
-- `minerva-service-starter-messaging/`: só o `pom.xml` declarado pelos serviços, que reúne os dois módulos seguintes.
-- `minerva-service-starter-messaging-core/`: API de mensageria, envelope e validações.
-- `minerva-service-starter-messaging-kafka/`: implementação da API no Kafka.
+- `minerva-service-starter-messaging/`: agrupa os módulos de mensageria, sem `pom.xml` próprio.
+    - `starter/`: módulo declarado pelos serviços, que reúne os dois seguintes.
+    - `core/`: API de mensageria, envelope e validações.
+    - `kafka/implementation/`: implementação da API no Kafka.
 - `.github/workflows/`: pipelines de CI (`ci.yml`) e publicação de pacote no GitHub Packages (`release.yml`).
 
 ## Uso local
