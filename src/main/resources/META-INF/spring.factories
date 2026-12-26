@@ -1,2 +1,3 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-org.minervascholar.starter.openapi.OpenApiEnvironmentPostProcessor
+org.minervascholar.starter.openapi.OpenApiEnvironmentPostProcessor,\
+org.minervascholar.starter.database.ConnectionPoolEnvironmentPostProcessor
