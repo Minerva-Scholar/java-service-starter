@@ -17,7 +17,9 @@ import org.minervascholar.starter.messaging.TopicDeclarations;
 import org.minervascholar.starter.messaging.TopicNames;
 import org.minervascholar.starter.messaging.testing.MessagingTestConnection.StoredMessage;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 public final class MessagingTestClient implements AutoCloseable {
 
@@ -33,6 +35,7 @@ public final class MessagingTestClient implements AutoCloseable {
     private final TopicDeclarations declarations;
     private final Duration preparationLimit;
     private final Duration messageLimit;
+    private final PayloadProtection payloadProtection;
     private final EnvelopeSerializer envelopeSerializer;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final Set<String> topics = new HashSet<>();
@@ -57,6 +60,7 @@ public final class MessagingTestClient implements AutoCloseable {
         this.connection = connection;
         this.topicNames = topicNames;
         this.declarations = declarations;
+        this.payloadProtection = payloadProtection;
         this.envelopeSerializer = new EnvelopeSerializer(PRODUCER, payloadProtection);
         this.preparationLimit = preparationLimit;
         this.messageLimit = messageLimit;
@@ -76,7 +80,8 @@ public final class MessagingTestClient implements AutoCloseable {
     }
 
     public void publishJson(MessageTopic topic, String key, String envelope) {
-        send(topic, key, envelope.getBytes(StandardCharsets.UTF_8));
+        String body = topic.isProtected() ? jsonMapper.writeValueAsString(protect(topic, envelope)) : envelope;
+        send(topic, key, body.getBytes(StandardCharsets.UTF_8));
     }
 
     public List<PublishedMessage> awaitMessages(MessageTopic topic, int count) {
@@ -116,9 +121,22 @@ public final class MessagingTestClient implements AutoCloseable {
         connection.send(topicNames.onServer(topic), key, body);
     }
 
+    private JsonNode protect(MessageTopic topic, String json) {
+        ObjectNode envelope = (ObjectNode) jsonMapper.readTree(json);
+        return envelope.set("payload", payloadProtection.protect(
+                topic, envelope.path("eventId").asString(), envelope.path("eventType").asString(), envelope.path("payload")
+        ));
+    }
+
     private PublishedMessage published(MessageTopic topic, StoredMessage message) {
         try {
-            return new PublishedMessage(message.key(), jsonMapper.readTree(message.body()));
+            PublishedMessage published = new PublishedMessage(message.key(), jsonMapper.readTree(message.body()));
+            if (topic.isProtected()) {
+                ((ObjectNode) published.envelope()).set("payload", payloadProtection.reveal(
+                        topic, published.eventId(), published.eventType(), published.payload()
+                ));
+            }
+            return published;
         } catch (JacksonException exception) {
             throw new AssertionError(
                     "Message with key '" + message.key() + "' in topic '" + topic + "' is not valid JSON.", exception

@@ -39,6 +39,9 @@ class ProtectedMessagesTest extends AbstractMessagingIntegrationTest {
     private static final String KEY = "7";
     private static final String FIELD = "password";
     private static final String CONTENT = "temporary-password";
+    private static final String CONTRACT_JSON = """
+            {"eventId": "3f0c8f0e-5a55-4c0c-9a53-0c9b5a1f7d21", "eventType": "%s", "payload": {"%s": "%s"}}
+            """.formatted(COMMAND, FIELD, CONTENT);
     private static final Duration ANSWER_LIMIT = Duration.ofSeconds(10);
 
     @Autowired
@@ -54,9 +57,20 @@ class ProtectedMessagesTest extends AbstractMessagingIntegrationTest {
     void keepsTheContentOutOfTheServerAndOfTheLog(CapturedOutput output) {
         publisher.publish(TOPIC, Message.of(COMMAND, KEY, Map.of(FIELD, CONTENT)));
 
+        assertThat(messaging.messages(TOPIC)).singleElement().satisfies(message ->
+                assertThat(message.payload().get(FIELD).asString()).isEqualTo(CONTENT));
         assertThat(storedBodies()).isNotEmpty().allSatisfy(body ->
                 assertThat(body).contains(COMMAND, KEY_ID).doesNotContain(FIELD, CONTENT));
         assertThat(output).doesNotContain(CONTENT).doesNotContain(SECRET_KEY);
+    }
+
+    @Test
+    void encryptsTheExampleOfTheContract() {
+        messaging.publishJson(TOPIC, KEY, CONTRACT_JSON);
+
+        assertThat(messaging.messages(TOPIC)).singleElement().satisfies(message ->
+                assertThat(message.payload().get(FIELD).asString()).isEqualTo(CONTENT));
+        assertThat(storedBodies()).isNotEmpty().allSatisfy(body -> assertThat(body).doesNotContain(CONTENT));
     }
 
     @Test
