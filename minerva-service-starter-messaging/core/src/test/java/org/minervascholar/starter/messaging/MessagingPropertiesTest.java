@@ -3,6 +3,7 @@ package org.minervascholar.starter.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -19,7 +20,7 @@ class MessagingPropertiesTest {
     @Test
     void usesTheDefaults() {
         runner.run(context -> assertThat(context.getBean(MessagingProperties.class))
-                .isEqualTo(new MessagingProperties("", Duration.ofSeconds(5))));
+                .isEqualTo(new MessagingProperties("", Duration.ofSeconds(5), Map.of())));
     }
 
     @Test

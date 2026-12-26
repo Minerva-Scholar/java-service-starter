@@ -1,6 +1,8 @@
 package org.minervascholar.starter.messaging;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -8,7 +10,8 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "minerva.messaging")
 public record MessagingProperties(
         @DefaultValue("") String topicPrefix,
-        @DefaultValue("5s") Duration publishTimeout
+        @DefaultValue("5s") Duration publishTimeout,
+        @DefaultValue Map<String, TopicSecretKeys> secretKeys
 ) {
 
     private static final Pattern TOPIC_PREFIX = Pattern.compile("[a-z0-9][a-z0-9-]*");
@@ -23,6 +26,15 @@ public record MessagingProperties(
         }
         if (publishTimeout.compareTo(MIN_PUBLISH_TIMEOUT) < 0) {
             throw new IllegalArgumentException("minerva.messaging.publish-timeout must be at least 1 second.");
+        }
+    }
+
+    // O conteúdo é validado fora daqui: no erro de uma propriedade, o Spring escreve o valor dela no log.
+    public record TopicSecretKeys(@DefaultValue("") String current, @DefaultValue List<String> keys) {
+
+        @Override
+        public String toString() {
+            return "TopicSecretKeys[" + keys.size() + " keys]";
         }
     }
 }

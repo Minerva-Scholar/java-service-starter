@@ -1,6 +1,7 @@
 package org.minervascholar.starter.messaging;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatException;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import java.util.ArrayList;
@@ -8,9 +9,17 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.platform.commons.util.ExceptionUtils;
 import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.ClassUtils;
 
@@ -20,6 +29,12 @@ class MessagingAutoConfigurationTest {
     private static final String KEY = "7";
     private static final Message MESSAGE = Message.of("people.affiliation.activated", KEY, Map.of("personId", 7));
     private static final String KAFKA_CLIENT = "org.apache.kafka.clients.producer.Producer";
+
+    private static final String CURRENT_KEY = "minerva.messaging.secret-keys.[people.affiliation.v1].current=";
+    private static final String KEYS = "minerva.messaging.secret-keys.[people.affiliation.v1].keys=";
+    private static final String KEY_ID = "2026-12";
+    private static final String SECRET_KEY = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+    private static final String KEY_FRAGMENT = SECRET_KEY.substring(8, 24);
 
     private final List<String> sentKeys = new ArrayList<>();
     private final ApplicationContextRunner withoutTool = new ApplicationContextRunner()
@@ -67,6 +82,27 @@ class MessagingAutoConfigurationTest {
                 .run(context -> assertThat(context).getFailure().rootCause()
                         .hasMessageContaining(TOPIC.name())
                         .hasMessageContaining("more than once"));
+    }
+
+    @Test
+    void doesNotStartWithATopicWithoutBrackets() {
+        withTool.withPropertyValues(
+                        "minerva.messaging.secret-keys.people.affiliation.v1.current=" + KEY_ID,
+                        "minerva.messaging.secret-keys.people.affiliation.v1.keys=" + KEY_ID + "=" + SECRET_KEY)
+                .run(context -> assertThat(context).getFailure().rootCause().hasMessageContaining("brackets"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SECRET_KEY, KEY_ID + SECRET_KEY, KEY_ID + "=" + SECRET_KEY + SECRET_KEY})
+    @ExtendWith(OutputCaptureExtension.class)
+    void doesNotShowAnInvalidKeyWhenTheApplicationFailsToStart(String keys, CapturedOutput output) {
+        SpringApplicationBuilder application = new SpringApplicationBuilder(MessagingAutoConfiguration.class)
+                .web(WebApplicationType.NONE)
+                .properties("spring.application.name=people", CURRENT_KEY + KEY_ID, KEYS + keys);
+
+        assertThatException().isThrownBy(application::run).satisfies(failure ->
+                assertThat(ExceptionUtils.readStackTrace(failure)).contains(TOPIC.name()).doesNotContain(KEY_FRAGMENT));
+        assertThat(output).contains(TOPIC.name()).doesNotContain(KEY_FRAGMENT);
     }
 
     @Test

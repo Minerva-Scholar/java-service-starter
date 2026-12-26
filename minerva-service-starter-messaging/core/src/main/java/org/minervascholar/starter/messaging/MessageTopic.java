@@ -14,24 +14,30 @@ public final class MessageTopic {
 
     private final String name;
     private final Kind kind;
+    private final boolean protectedContent;
     private final String eventTypePrefix;
 
-    private MessageTopic(String name, Kind kind) {
+    private MessageTopic(String name, Kind kind, boolean protectedContent) {
         var matcher = NAME.matcher(name);
         if (!matcher.matches()) {
             throw new IllegalArgumentException("Topic name '" + name + "' does not follow <service>.<entity>.v<N>.");
         }
         this.name = name;
         this.kind = kind;
+        this.protectedContent = protectedContent;
         this.eventTypePrefix = matcher.group(1) + ".";
     }
 
     public static MessageTopic events(String name) {
-        return new MessageTopic(name, Kind.EVENT);
+        return new MessageTopic(name, Kind.EVENT, false);
     }
 
     public static MessageTopic commands(String name) {
-        return new MessageTopic(name, Kind.COMMAND);
+        return new MessageTopic(name, Kind.COMMAND, false);
+    }
+
+    public MessageTopic protectedContent() {
+        return new MessageTopic(name, kind, true);
     }
 
     public String name() {
@@ -40,6 +46,10 @@ public final class MessageTopic {
 
     public Kind kind() {
         return kind;
+    }
+
+    public boolean isProtected() {
+        return protectedContent;
     }
 
     public boolean accepts(String eventType) {

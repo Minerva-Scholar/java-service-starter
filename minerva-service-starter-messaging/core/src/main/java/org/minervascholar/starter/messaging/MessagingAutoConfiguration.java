@@ -1,15 +1,39 @@
 package org.minervascholar.starter.messaging;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.minervascholar.starter.messaging.MessagingProperties.TopicSecretKeys;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 
 @AutoConfiguration
 @EnableConfigurationProperties(MessagingProperties.class)
 public class MessagingAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public PayloadProtection payloadProtection(MessagingProperties properties, Environment environment) {
+        Map<String, TopicSecretKeys> secretKeys = new HashMap<>(properties.secretKeys());
+        configuredTopics(environment).forEach(topic -> secretKeys.putIfAbsent(topic, new TopicSecretKeys("", List.of())));
+        return new PayloadProtection(secretKeys);
+    }
+
+    // Sem os colchetes no nome do tópico, o Spring descarta a configuração em silêncio, e o conteúdo poderia sair aberto.
+    private static Set<String> configuredTopics(Environment environment) {
+        return Binder.get(environment)
+                .bind("minerva.messaging.secret-keys", Bindable.mapOf(String.class, Object.class))
+                .map(Map::keySet)
+                .orElse(Set.of());
+    }
 
     @Bean
     @ConditionalOnMissingBean
