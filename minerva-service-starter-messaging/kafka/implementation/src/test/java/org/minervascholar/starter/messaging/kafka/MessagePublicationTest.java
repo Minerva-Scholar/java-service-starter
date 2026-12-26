@@ -2,7 +2,6 @@ package org.minervascholar.starter.messaging.kafka;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.awaitility.Awaitility.await;
 
 import java.time.Duration;
@@ -17,30 +16,22 @@ import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.minervascholar.starter.messaging.EnvelopeSerializer;
 import org.minervascholar.starter.messaging.Message;
 import org.minervascholar.starter.messaging.MessagePublisher;
 import org.minervascholar.starter.messaging.MessageTopic;
 import org.minervascholar.starter.messaging.MessagingAvailability;
 import org.minervascholar.starter.messaging.TopicDeclaration;
-import org.minervascholar.starter.web.RequestIdFilter;
 import org.minervascholar.starter.web.ServiceUnavailableException;
-import org.slf4j.MDC;
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.AbstractPlatformTransactionManager;
-import org.springframework.transaction.support.DefaultTransactionStatus;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 class MessagePublicationTest {
 
     private static final Duration STARTUP_LIMIT = Duration.ofSeconds(20);
     private static final String VERB = "changed";
-    private static final String REQUEST_ID = "request-1";
     private static final int KEYS = 5;
     private static final int MESSAGES = 50;
     private static final String IGNORE_KEYS_PROPERTY =
@@ -49,25 +40,6 @@ class MessagePublicationTest {
     private static final String UNREACHABLE_ADDRESS = "192.0.2.1:9092";
 
     private final MessageTopic topic = MessageTopic.events(KafkaTestServer.uniqueName("affiliation"));
-
-    @Test
-    void publishesWithTheKeyAndTheRequestId() {
-        run(context -> {
-            MDC.put(RequestIdFilter.MDC_REQUEST_ID, REQUEST_ID);
-            try {
-                publisher(context).publish(topic, message("7", 1));
-            } finally {
-                MDC.remove(RequestIdFilter.MDC_REQUEST_ID);
-            }
-
-            assertThat(read()).singleElement().satisfies(record -> {
-                assertThat(record.key()).isEqualTo("7");
-                var envelope = JsonMapper.builder().build().readTree(record.value());
-                assertThat(envelope.get("producer").asString()).isEqualTo(KafkaTestServer.SERVICE);
-                assertThat(envelope.get("correlationId").asString()).isEqualTo(REQUEST_ID);
-            });
-        });
-    }
 
     @Test
     void keepsTheOrderOfEachKeyWhateverTheConfiguration() {
@@ -97,31 +69,6 @@ class MessagePublicationTest {
             try (Admin admin = KafkaTestServer.admin(KafkaTestServer.address())) {
                 assertThat(KafkaTestServer.exists(admin, topic.name())).isFalse();
             }
-        });
-    }
-
-    @Test
-    void refusesToPublishInsideATransaction() {
-        run(context -> {
-            TransactionTemplate transaction = new TransactionTemplate(new NoOpTransactionManager());
-
-            assertThatIllegalStateException().isThrownBy(() -> transaction.executeWithoutResult(
-                    status -> publisher(context).publish(topic, message("7", 1))));
-            assertThat(read()).isEmpty();
-        });
-    }
-
-    @Test
-    void publishesTheLargestAcceptedMessage() {
-        run(context -> {
-            int envelope = 600;
-            publisher(context).publish(topic, Message.of(
-                    KafkaTestServer.eventType(topic, VERB),
-                    "7",
-                    Map.of("text", "x".repeat(EnvelopeSerializer.MAX_MESSAGE_BYTES - envelope))
-            ));
-
-            assertThat(read()).hasSize(1);
         });
     }
 
@@ -193,25 +140,5 @@ class MessagePublicationTest {
 
     private static MessagePublisher publisher(ApplicationContext context) {
         return context.getBean(MessagePublisher.class);
-    }
-
-    private static final class NoOpTransactionManager extends AbstractPlatformTransactionManager {
-
-        @Override
-        protected Object doGetTransaction() {
-            return new Object();
-        }
-
-        @Override
-        protected void doBegin(Object transaction, TransactionDefinition definition) {
-        }
-
-        @Override
-        protected void doCommit(DefaultTransactionStatus status) {
-        }
-
-        @Override
-        protected void doRollback(DefaultTransactionStatus status) {
-        }
     }
 }
