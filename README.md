@@ -74,7 +74,7 @@ TopicDeclaration affiliationTopic() {
 messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", personId, payload));
 ```
 
-- **Tópico (`MessageTopic`):** `events(...)` ou `commands(...)`, com o nome no formato `<service>.<entity>.v<N>`. Quem publica e quem consome usam o mesmo.
+- **Tópico (`MessageTopic`):** `events(...)` ou `commands(...)`, com o nome no formato `<service>.<entity>.v<N>`. Quem publica e quem consome usam o mesmo. Com `.protectedContent()`, o conteúdo das mensagens é [criptografado](#mensagens-protegidas).
 - **Declaração (`TopicDeclaration`):** um bean, só no serviço dono do contrato.
     - **`withParallelism(...)`:** quantas instâncias de um serviço leem o tópico ao mesmo tempo, sem perder a ordem por chave. O padrão é 3.
     - **`withRetention(...)`:** por quanto tempo, no mínimo, uma mensagem pode esperar para ser consumida. O padrão é 7 dias.
@@ -89,6 +89,33 @@ messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", perso
 | --- | --- | --- |
 | `minerva.messaging.topic-prefix` | vazio | Separa as instalações que dividem um servidor. Com `insta`, o tópico `people.affiliation.v1` é `insta.people.affiliation.v1` no servidor. O nome no código e nas mensagens não muda. Aceita letras minúsculas, números e hífen |
 | `minerva.messaging.publish-timeout` | `5s` | Tempo máximo da publicação direta, com mínimo de 1 segundo |
+| `minerva.messaging.secret-keys` | vazio | Chaves dos tópicos protegidos, por nome de tópico |
+
+### Mensagens protegidas
+
+Em um tópico protegido, o `payload` inteiro é criptografado antes de sair do serviço. A chave da mensagem e os demais campos do envelope continuam legíveis.
+
+```java
+public static final MessageTopic TOPIC = MessageTopic.commands("notification.email.v1").protectedContent();
+```
+
+```yaml
+minerva:
+  messaging:
+    secret-keys:
+      "[notification.email.v1]":
+        current: ${NOTIFICATION_EMAIL_KEY_ID}   # 2026-12
+        keys: ${NOTIFICATION_EMAIL_KEYS}        # 2026-12=<base64>,2027-03=<base64>
+```
+
+- **Quem configura:** todo serviço que publica ou consome o tópico, com o nome sem o prefixo da instalação e entre colchetes. A configuração fica no `application.yaml`, porque uma variável de ambiente não consegue representar os pontos do nome. As chaves vêm sempre de variáveis, como no exemplo: escrita direto no arquivo, uma chave também apareceria em alguns erros de configuração do Spring.
+- **`keys`:** as chaves aceitas, no formato `<id>=<base64>`, separadas por vírgula. O id tem até 32 letras, números, pontos, hífens ou sublinhados. Cada uma tem 32 bytes aleatórios, como os gerados por `openssl rand -base64 32`.
+- **`current`:** o id da chave usada para publicar. Para trocar a chave, primeiro inclua a nova em `keys` em todos os serviços, depois mude o `current` de quem publica e só então retire a antiga, quando nenhuma mensagem a usar.
+- **Retenção:** a declaração de um tópico protegido precisa de `withRetention(...)` menor que os 7 dias do padrão.
+- **Configuração errada:** o serviço não sobe com uma chave inválida, um nome de tópico sem colchetes, a declaração de um tópico protegido sem chave ou com a retenção padrão, ou a de um tópico que tem chave e não é protegido.
+- **Tópico de outro serviço:** quem só publica nele não o declara, e o starter só o confere no uso. Se ele for protegido e não tiver chave, ou tiver chave e não for protegido, `requireAvailable(...)` e `publish(...)` lançam `IllegalStateException`. Sem a marca e sem a chave, a mensagem sai aberta, porque nada indica que o tópico é protegido.
+- **Logs:** o starter não registra o conteúdo nem as chaves, nem mesmo em erros. O que o serviço registra por conta própria não é filtrado.
+- **Tamanho:** o limite de 1.000.000 bytes vale depois da criptografia, que aumenta o conteúdo em cerca de um terço.
 
 ### Com o Kafka
 
@@ -118,6 +145,7 @@ O `minerva-service-starter-messaging-test` traz o pacote `org.minervascholar.sta
     - **`messages(topic)`:** devolve na hora as publicadas desde o início do teste. Serve para conferir que nada foi publicado.
     - **`createTopic(topic)`:** cria o tópico de outro serviço em que o serviço testado publica, como o de um comando. Sem ele, a publicação recebe `503`, porque só o dono declara o tópico.
     - **`publish(topic, message)` e `publishJson(topic, key, envelope)`:** fazem o papel de outro serviço, com o `producer` `test` ou com um JSON de exemplo do contrato. Criam o tópico, se ele não existir.
+    - **Tópico protegido:** o teste publica e lê o conteúdo aberto, inclusive o JSON de exemplo, e o auxiliar o criptografa com as chaves do serviço testado. A configuração de teste precisa ter uma chave, que não pode ser a de um ambiente real.
 - **Isolamento:** cada contexto do Spring usa um prefixo próprio nos tópicos. Os testes que dividem um contexto veem só as mensagens publicadas desde o início de cada um, então não podem rodar em paralelo. Uma publicação que termine depois do fim de um teste aparece no seguinte: espere por ela antes de terminar.
 
 ## Estrutura

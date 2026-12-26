@@ -15,9 +15,10 @@ Este documento define as convenções obrigatórias específicas do repositório
 - **Dependências:** uma biblioteca que só parte dos serviços usa fica em um módulo próprio ou é opcional, para não pesar nos demais.
 - **Versão única:** todos os módulos têm a versão do `minerva-service-starter-parent`. A release publica todos juntos, depois que os testes de todos passam.
 - **Ferramenta de mensageria isolada:** o `minerva-service-starter-messaging-core` define a API e as garantias, sem nenhuma biblioteca de mensageria, nem nos testes. O mecanismo que cumpre cada garantia fica no módulo da ferramenta, com a própria auto-configuração, que pode ser desligada sem mudar o core.
+- **Conteúdo protegido:** a criptografia fica no core, e a ferramenta só recebe a mensagem pronta. Nenhum erro ou log do starter cita o conteúdo ou uma chave, nem na causa da exceção. O formato do `ciphertext` faz parte do contrato, e um teste o compara com um exemplo gerado fora do Java.
 - **O que o módulo de uma ferramenta cumpre:**
     - registra um `MessageTransport`, que só termina com a mensagem guardada, mantém a ordem por chave, respeita o `minerva.messaging.publish-timeout` e não envia nada depois de lançar um erro;
-    - registra um `MessagingAvailability`, que responde em até 2 segundos;
+    - registra um `MessagingAvailability`, que responde em até 2 segundos e antes confere a chave do tópico com `PayloadProtection.requireConsistent`;
     - transforma as falhas da ferramenta em `ServiceUnavailableException`;
     - cria os tópicos de `TopicDeclarations` em segundo plano, até conseguir, sem impedir a subida do serviço, com o paralelismo declarado e sem apagar nenhuma mensagem não consumida antes da retenção;
     - usa no servidor os nomes dados por `TopicNames`, para respeitar o prefixo da instalação.
