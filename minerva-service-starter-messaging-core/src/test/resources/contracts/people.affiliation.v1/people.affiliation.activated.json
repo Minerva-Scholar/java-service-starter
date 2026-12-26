@@ -1,0 +1,12 @@
+{
+  "eventId": "3f0c8f0e-5a55-4c0c-9a53-0c9b5a1f7d21",
+  "eventType": "people.affiliation.activated",
+  "occurredAt": "2026-12-22T19:36:58Z",
+  "producer": "people",
+  "correlationId": "b7a1d9c2-6f0e-4b8b-8a55-2f7e6f3c9d10",
+  "payload": {
+    "affiliationId": 42,
+    "personId": 7,
+    "affiliationTypeId": 3
+  }
+}

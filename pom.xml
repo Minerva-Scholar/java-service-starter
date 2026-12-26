@@ -14,6 +14,7 @@
 
     <modules>
         <module>minerva-service-starter</module>
+        <module>minerva-service-starter-messaging-core</module>
     </modules>
 
     <properties>
