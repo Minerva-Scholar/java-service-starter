@@ -32,6 +32,13 @@ final class DependencyProblems {
         );
     }
 
+    static ProblemDetail propagated(InternalServiceException exception, ProblemDetail problem) {
+        if (exception.getStatusCode().is5xxServerError()) {
+            log.error("Failure propagated from an internal service", RedactedThrowable.forLog(exception));
+        }
+        return problem;
+    }
+
     static ProblemDetail gatewayTimeout(Exception exception) {
         log.error("Dependency did not respond in time during request processing", RedactedThrowable.forLog(exception));
         return ProblemDetails.of(

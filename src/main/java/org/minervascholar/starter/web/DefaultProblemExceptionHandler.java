@@ -69,6 +69,13 @@ public class DefaultProblemExceptionHandler {
         };
     }
 
+    @ExceptionHandler(InternalServiceException.class)
+    public ProblemDetail handleInternalService(InternalServiceException exception) {
+        return exception.problem()
+                .map(problem -> DependencyProblems.propagated(exception, problem))
+                .orElseGet(() -> DependencyProblems.badGateway(exception));
+    }
+
     @ExceptionHandler(BadGatewayException.class)
     public ProblemDetail handleBadGateway(BadGatewayException exception) {
         return DependencyProblems.badGateway(exception);
