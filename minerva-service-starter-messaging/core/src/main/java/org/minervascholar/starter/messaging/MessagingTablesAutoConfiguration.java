@@ -1,14 +1,17 @@
 package org.minervascholar.starter.messaging;
 
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Set;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.minervascholar.starter.messaging.MessagingTables.Table;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.NoneNestedConditions;
@@ -16,6 +19,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.transaction.ConfigurableTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @AutoConfiguration(afterName = {
@@ -85,6 +89,51 @@ public class MessagingTablesAutoConfiguration {
         RepeatingTask processedMessagesCleaning(JdbcProcessedMessages processedMessages) {
             return new RepeatingTask("messaging-processed-messages-cleaning", stopping ->
                     processedMessages.deleteOlderThan(PROCESSED_MESSAGES_AGE) ? Duration.ZERO : CLEANING_INTERVAL);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnBean(type = {DATA_SOURCE, FLYWAY, TRANSACTION_MANAGER})
+    @ConditionalOnProperty(OUTBOX_ENABLED)
+    static class OutboxConfiguration {
+
+        @Bean
+        @ConditionalOnMissingBean
+        JdbcOutbox outbox(DataSource dataSource, MessagingTables tables) {
+            return new JdbcOutbox(dataSource, tables);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(OutboxPublisher.class)
+        JdbcOutboxPublisher outboxPublisher(
+                EnvelopeSerializer envelopeSerializer,
+                JdbcOutbox outbox,
+                DataSource dataSource,
+                ObjectProvider<PendingChanges> pendingChanges,
+                PlatformTransactionManager transactionManager
+        ) {
+            JdbcOutboxPublisher publisher = new JdbcOutboxPublisher(
+                    envelopeSerializer, outbox, dataSource, pendingChanges.stream().toList()
+            );
+            if (!(transactionManager instanceof ConfigurableTransactionManager configurable)) {
+                throw new IllegalStateException("The outbox needs a transaction manager that accepts listeners, but found "
+                        + transactionManager.getClass().getName() + ".");
+            }
+            configurable.addListener(publisher.transactionListener());
+            return publisher;
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = {
+            "jakarta.persistence.EntityManagerFactory", "org.springframework.orm.jpa.EntityManagerHolder"
+    })
+    @ConditionalOnProperty(OUTBOX_ENABLED)
+    static class JpaConfiguration {
+
+        @Bean
+        PendingChanges jpaPendingChanges(ObjectProvider<EntityManagerFactory> factories) {
+            return new JpaPendingChanges(factories.stream().toList());
         }
     }
 
