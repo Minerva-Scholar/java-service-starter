@@ -30,9 +30,12 @@ Este documento define as convenções obrigatórias específicas do repositório
     - no encerramento, espera os tratamentos em andamento por um prazo único, igual para todos. Sem resultado, não confirma;
     - usa no servidor os nomes dados por `TopicNames`, inclusive o do consumidor e o da DLT, para respeitar o prefixo da instalação.
 - **Decisões do consumo no core:** validação, tentativas, motivo e destino de uma mensagem ficam em `MessageProcessing`. A ferramenta não examina o conteúdo nem trata as exceções do tratamento.
+- **Tabelas no core:** as migrations ficam em `db/messaging/`, uma pasta por tabela, cada uma com o próprio histórico. O starter não registra um segundo bean `Flyway`, que desligaria as migrations do serviço. As bibliotecas de banco são opcionais, e um serviço sem elas usa a mensageria normalmente.
+- **Outbox no core:** a ferramenta só recebe a mensagem pelo `MessageTransport`, uma por vez, e não sabe que ela veio da tabela.
 - **Pasta por ferramenta:** cada ferramenta tem uma pasta em `minerva-service-starter-messaging/`, com o módulo da implementação em `implementation/` e o servidor dos testes em `test/`.
 - **Testes da mensageria:** nenhum módulo mistura testes de ferramentas diferentes.
-    - **Garantias:** usam só a API sempre que possível, para servirem a outra ferramenta. Ficam no `minerva-service-starter-messaging` e herdam da mesma classe base oferecida aos serviços.
+    - **Garantias:** usam só a API sempre que possível, para servirem a outra ferramenta. Ficam no `minerva-service-starter-messaging` e herdam da mesma classe base oferecida aos serviços. As que precisam de banco ficam no `minerva-service-starter-messaging-test`, para que as demais continuem rodando sem nenhuma biblioteca de banco, como em um serviço que não as tem.
+    - **Tabelas:** os testes ficam no core, com um PostgreSQL real e uma ferramenta simulada.
     - **Mecanismo:** fica no módulo da ferramenta, que tem o próprio container, para testar configurações diferentes e a queda do servidor.
     - **Servidor usado pelos serviços:** cada ferramenta tem um módulo próprio, terminado em `-test`, que implementa o `MessagingTestServer` do core e o registra em `META-INF/services`. O `minerva-service-starter-messaging-test` usa o que estiver no classpath e não cita nenhuma ferramenta no código.
 - **O que o servidor de testes de uma ferramenta cumpre:**

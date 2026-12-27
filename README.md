@@ -61,7 +61,7 @@ Todos os beans são registrados com `@ConditionalOnMissingBean` e podem ser subs
 
 ## O que o `minerva-service-starter-messaging` fornece
 
-As regras estão em [Mensageria](https://minerva-scholar.github.io/platform-docs/engineering/messaging/). Por enquanto, o módulo cobre a declaração de tópicos, o consumo e a publicação direta, para operações que não mudam o banco. As mensagens repetidas ainda não são descartadas: o tratamento precisa aceitar a mesma mensagem mais de uma vez. O código do serviço usa só o pacote `org.minervascholar.starter.messaging` e, fora dos testes, não compila contra a ferramenta, que pode ser trocada sem mudar esse código.
+As regras estão em [Mensageria](https://minerva-scholar.github.io/platform-docs/engineering/messaging/). Por enquanto, o módulo cobre a declaração de tópicos, o consumo, a publicação direta e, com as [tabelas de mensageria](#tabelas-de-mensageria), a publicação junto com uma mudança no banco e o descarte das mensagens repetidas. Sem elas, o tratamento precisa aceitar a mesma mensagem mais de uma vez. O código do serviço usa só o pacote `org.minervascholar.starter.messaging` e, fora dos testes, não compila contra a ferramenta, que pode ser trocada sem mudar esse código.
 
 ```java
 public static final MessageTopic TOPIC = MessageTopic.events("people.affiliation.v1");
@@ -91,6 +91,9 @@ messagePublisher.publish(TOPIC, Message.of("people.affiliation.activated", perso
 | `minerva.messaging.publish-timeout` | `5s` | Tempo máximo da publicação direta, com mínimo de 1 segundo |
 | `minerva.messaging.consumer.enabled` | `true` | Liga o consumo de mensagens nesta instância |
 | `minerva.messaging.consumer.concurrency` | `1` | Mensagens de cada tópico tratadas ao mesmo tempo nesta instância, com mínimo de 1 |
+| `minerva.messaging.processed-messages.enabled` | `false` | Descarta as mensagens repetidas. Cria a `tb_mensagem_processada` |
+| `minerva.messaging.outbox.enabled` | `false` | Liga a publicação pela Outbox. Cria a `tb_outbox` |
+| `minerva.messaging.outbox.poll-interval` | `1s` | Intervalo entre as buscas por mensagens a publicar na Outbox |
 | `minerva.messaging.secret-keys` | vazio | Chaves dos tópicos protegidos, por nome de tópico |
 
 ### Consumo
@@ -110,7 +113,7 @@ MessageConsumer affiliationConsumer(AccountSynchronizer accounts) {
 
 - **Consumidor:** é identificado pelo `spring.application.name`, que deve ser o nome técnico curto do serviço (`auth`). Mudar esse nome cria um consumidor novo, que recebe de novo as mensagens guardadas. As instâncias do serviço dividem o trabalho, e cada mensagem é confirmada depois de tratada.
 - **Escala por instância:** duas propriedades ajustam o consumo sem mudar o código.
-    - **`minerva.messaging.consumer.enabled`:** com `false`, a instância não lê nenhum tópico, e as outras tratam as mensagens. A publicação, a criação dos tópicos declarados e as validações da subida continuam iguais. Serve para separar as instâncias que atendem o HTTP das que consomem.
+    - **`minerva.messaging.consumer.enabled`:** com `false`, a instância não lê nenhum tópico, e as outras tratam as mensagens. A publicação, a criação dos tópicos declarados, as tabelas de mensageria e as validações da subida continuam iguais. Serve para separar as instâncias que atendem o HTTP das que consomem.
     - **`minerva.messaging.consumer.concurrency`:** quantas mensagens de cada tópico a instância trata ao mesmo tempo. As de uma mesma chave continuam em ordem, uma de cada vez. O limite, somadas todas as instâncias, é o paralelismo do tópico, e o que passar disso fica parado, sem erro. Cada mensagem simultânea pode ocupar uma conexão do banco: some as de todos os tópicos consumidos às das requisições ao definir `spring.datasource.hikari.maximum-pool-size`. O tratamento precisa aceitar ser chamado por mais de uma thread.
 - **Tópico:** o consumidor nunca o cria. Se ele ainda não existe, ou se a mensageria está fora do ar, o serviço sobe e o consumo começa quando for possível.
 - **`ReceivedMessage<T>`:** o `payload`, a chave, o `eventId`, o `occurredAt`, o `producer` e o `correlationId`. Durante o tratamento, o `correlationId` é o `requestId` dos logs, dos clients internos e das mensagens publicadas.
@@ -125,6 +128,39 @@ MessageConsumer affiliationConsumer(AccountSynchronizer accounts) {
 - **Tópico protegido:** o log e a DLT levam só o tipo da exceção, porque a mensagem dela pode citar o conteúdo. Uma mensagem aberta que chegue nele vai para a DLT.
 - **Encerramento:** o serviço espera até 15 segundos, no total, pelos tratamentos em andamento. Os que não terminarem são interrompidos, e as mensagens deles chegam de novo depois.
 - **Configuração errada:** o serviço não sobe com dois `MessageConsumer` para o mesmo tópico, um `eventType` repetido ou de outro tópico, ou um consumidor sem tratamentos.
+
+### Tabelas de mensageria
+
+Um serviço com banco liga cada tabela pela própria propriedade, em `minerva.messaging`. O starter a cria no schema do serviço, depois das migrations dele e antes do JPA, então a tabela pode ser ligada a qualquer momento, inclusive em um serviço que já tem dados. O histórico de cada uma é separado (`flyway_schema_history_mensagem_processada` e `flyway_schema_history_outbox`), e o serviço não cria migrations para elas. Sem banco ou com o Flyway desligado, o serviço não sobe.
+
+**Mensagens repetidas (`processed-messages`):** o starter abre a transação, grava o `eventId` e chama o tratamento. Uma mensagem já registrada é confirmada sem ser tratada.
+
+- **Falha:** desfaz também o registro, e a nova tentativa trata a mensagem. O mesmo vale para a que vai para a DLT.
+- **Mesma mensagem em duas instâncias:** a segunda espera, sem contar tentativas, até a primeira terminar.
+- **O que fica fora da transação:** um tratamento com `REQUIRES_NEW`, em outra thread ou que chama outro sistema. Esse efeito pode se repetir e não é desfeito em uma falha.
+- **Publicação no tratamento:** só pela Outbox, porque a direta recusa uma transação aberta.
+- **Duração:** a transação ocupa uma conexão do banco durante todo o tratamento.
+- **Limpeza:** os registros com mais de 30 dias são apagados.
+
+**Outbox (`outbox`):** grava a mensagem na mesma transação que muda o banco, e uma tarefa a publica depois do commit.
+
+```java
+@Transactional
+public void activate(UUID personId) {
+    // mudança no banco
+    outboxPublisher.publish(TOPIC, Message.of("people.affiliation.activated", personId.toString(), payload));
+}
+```
+
+- **`OutboxPublisher`:** precisa de uma transação aberta no banco do serviço, que não seja só de leitura. Fora dela, lança `IllegalStateException`. A mensagem é validada, e a de um tópico protegido, criptografada, já na chamada. Se a transação for desfeita, inclusive por passar do `timeout`, nada é publicado.
+- **Callback de entidade do JPA (`@PreUpdate` e semelhantes):** não publique nele. O JPA pode chamá-lo só no commit, tarde demais para gravar a mensagem, e a operação falha.
+- **Mensageria fora do ar:** a operação termina normalmente, e as mensagens esperam na tabela, sem prazo. O mesmo vale para um tópico que ainda não existe.
+- **Ordem:** as mensagens de uma chave saem na ordem dos commits. Para isso, as transações que publicam na mesma chave terminam uma de cada vez. Chaves diferentes às vezes também esperam, porque dividem 64 travas por tópico.
+- **Falha ao publicar:** um tópico que falha não atrasa os outros e é tentado de novo em intervalos de 1 a 30 segundos. Uma mensagem recusada pela mensageria segura só as da mesma chave e gera um log de erro.
+- **Uma instância por vez:** só uma instância do serviço publica em cada momento. Se ela cair no meio de um lote de até 100 mensagens ou 10 segundos, outra continua, e as do lote podem sair repetidas, com o mesmo `eventId`.
+- **Conexões do banco:** a publicação usa uma enquanto envia um lote. Some-a ao definir `spring.datasource.hikari.maximum-pool-size`.
+- **Limpeza:** as mensagens enviadas são apagadas depois de 1 dia. As não enviadas nunca são.
+- **Gerenciador de transações:** as duas tabelas usam o único `PlatformTransactionManager` do serviço, do JPA ou do JDBC.
 
 ### Mensagens protegidas
 
@@ -169,17 +205,17 @@ minerva:
 O pacote `org.minervascholar.starter.testing` é usado apenas nos testes dos serviços. As dependências dele são opcionais no starter e já fazem parte do escopo de teste dos serviços (`spring-boot-starter-test`, `spring-boot-starter-webmvc-test`, `testcontainers-postgresql` e `spring-jdbc`):
 
 - **`AbstractIntegrationTest`:** base dos testes de integração, com `@SpringBootTest`, `@AutoConfigureMockMvc`, `mockMvc`, `objectMapper`, `gatewayHeaders(...)` (cabeçalhos de identidade, com os perfis em `X-User-Profiles`), `authenticatedHeaders(...)` (o que o `gateway` envia numa rota autenticada: `X-User-Id`, `X-User-Email`, `X-Account-Type` e `X-User-Profiles` vazio, com `TEST_USER_ID`, `TEST_USER_EMAIL` e `TEST_ACCOUNT_TYPE` como padrão; tipo de conta `null` omite o cabeçalho, como numa conta técnica), `profileHeaders(...)` e `toJson(...)`. O serviço testado precisa de `spring.application.name`, que já vem do `application.yaml`.
-- **`AbstractPostgresIntegrationTest`:** a mesma base, com um container `postgres:17-alpine` estático e compartilhado e o `jdbcTemplate`. A limpeza do banco fica no `@BeforeEach` de cada serviço.
+- **`AbstractPostgresIntegrationTest`:** a mesma base, com um container `postgres:17-alpine` estático e compartilhado e o `jdbcTemplate`. A limpeza do banco fica no `@BeforeEach` de cada serviço e preserva toda tabela cujo nome começa com `flyway_schema_history`: sem o histórico, o starter tentaria criar de novo uma tabela de mensageria que já existe.
 - **`ProblemResultMatchers.problem(status, type[, detailFragment])`:** verifica `status`, `Content-Type` `application/problem+json`, `type` exato e `detail` preenchido (opcionalmente contendo um trecho).
 
 ### Mensageria
 
 O `minerva-service-starter-messaging-test` traz o pacote `org.minervascholar.starter.messaging.testing`, com a mensageria real em um container compartilhado por toda a suíte. O serviço não configura nada:
 
-- **`AbstractMessagingIntegrationTest` e `AbstractPostgresMessagingIntegrationTest`:** as bases acima, sem banco e com PostgreSQL, com a mensageria e o `messaging`. Antes de cada teste, esperam a criação dos tópicos declarados, criam os consumidos e esperam as DLTs. Com `minerva.messaging.consumer.enabled` desligado, só os declarados são criados.
+- **`AbstractMessagingIntegrationTest` e `AbstractPostgresMessagingIntegrationTest`:** as bases acima, sem banco e com PostgreSQL, com a mensageria e o `messaging`. Antes de cada teste, esperam a criação dos tópicos declarados, criam os consumidos e esperam as DLTs. Com `minerva.messaging.consumer.enabled` desligado, só os declarados são criados. Também esvaziam as tabelas de mensageria.
 - **`messaging` (`MessagingTestClient`):**
     - **`awaitMessages(topic, count)`:** espera até 10 segundos por pelo menos `count` mensagens e devolve as publicadas desde o início do teste. As de uma mesma chave vêm na ordem em que foram publicadas.
-    - **`messages(topic)`:** devolve na hora as publicadas desde o início do teste. Serve para conferir que nada foi publicado.
+    - **`messages(topic)`:** devolve as publicadas desde o início do teste. Serve para conferir que nada foi publicado. Com a Outbox, antes espera até 10 segundos que ela publique tudo o que as transações concluídas gravaram para o tópico, então uma lista vazia significa mesmo que nada foi publicado. Se a Outbox não conseguir, como quando o tópico não existe, o teste falha.
     - **`awaitDeadLetters(topic, count)` e `deadLetters(topic)`:** o mesmo para a DLT do serviço naquele tópico, com a chave e o conteúdo guardados. O conteúdo de um tópico protegido continua criptografado.
     - **`createTopic(topic)`:** cria o tópico de outro serviço em que o serviço testado publica, como o de um comando. Sem ele, a publicação recebe `503`, porque só o dono declara o tópico.
     - **`publish(topic, message)` e `publishJson(topic, key, envelope)`:** fazem o papel de outro serviço, com o `producer` `test` ou com um JSON de exemplo do contrato. Criam o tópico, se ele não existir.
