@@ -82,7 +82,13 @@ public class MessagingAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public MessageProcessor messageProcessor(PayloadProtection payloadProtection, Validator validator) {
-        return new MessageProcessor(payloadProtection, validator);
+    public MessageProcessor messageProcessor(
+            PayloadProtection payloadProtection,
+            Validator validator,
+            ObjectProvider<ProcessedMessages> processedMessages
+    ) {
+        return processedMessages.stream().findFirst()
+                .map(processed -> new MessageProcessor(payloadProtection, validator, processed))
+                .orElseGet(() -> new MessageProcessor(payloadProtection, validator));
     }
 }

@@ -19,6 +19,7 @@ public final class MessageProcessing {
     private static final int MAX_REASON_LENGTH = 500;
 
     private final EnvelopeReader envelopeReader;
+    private final ProcessedMessages processedMessages;
     private final MessageConsumer consumer;
     private final MessageTopic topic;
     private final String key;
@@ -27,8 +28,15 @@ public final class MessageProcessing {
     private int failures;
     private boolean postponed;
 
-    MessageProcessing(EnvelopeReader envelopeReader, MessageConsumer consumer, String key, byte[] body) {
+    MessageProcessing(
+            EnvelopeReader envelopeReader,
+            ProcessedMessages processedMessages,
+            MessageConsumer consumer,
+            String key,
+            byte[] body
+    ) {
         this.envelopeReader = envelopeReader;
+        this.processedMessages = processedMessages;
         this.consumer = consumer;
         this.topic = consumer.topic();
         this.key = key;
@@ -72,7 +80,7 @@ public final class MessageProcessing {
             return deadLetter(exception.getMessage(), null);
         }
         try {
-            handling.handler().handle(message);
+            processedMessages.handleOnce(message.eventId(), () -> handling.handler().handle(message));
             return new Completed();
         } catch (RejectedMessageException exception) {
             return deadLetter("Rejected: " + describe(exception), exception);
