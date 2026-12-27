@@ -25,6 +25,10 @@ class AdvisoryLocks {
         ));
     }
 
+    void lock(String subject) {
+        lock(number(subject));
+    }
+
     // Todas as transações travam na mesma ordem, e por isso nenhuma espera por outra que espera por ela.
     void lockAll(Iterable<String> subjects) {
         LongStream.Builder numbers = LongStream.builder();

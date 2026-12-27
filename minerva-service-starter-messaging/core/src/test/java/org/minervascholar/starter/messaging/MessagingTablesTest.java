@@ -30,6 +30,8 @@ class MessagingTablesTest {
     void createsNothingByDefault() {
         service.run(context -> {
             assertThat(tables(context)).containsExactlyInAnyOrder(SERVICE_TABLES);
+            assertThat(context).doesNotHaveBean(OutboxPublisher.class).doesNotHaveBean(ProcessedMessages.class)
+                    .doesNotHaveBean(RepeatingTask.class);
         });
     }
 

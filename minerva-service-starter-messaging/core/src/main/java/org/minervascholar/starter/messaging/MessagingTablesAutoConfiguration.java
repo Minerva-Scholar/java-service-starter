@@ -38,6 +38,7 @@ public class MessagingTablesAutoConfiguration {
 
     private static final Duration CLEANING_INTERVAL = Duration.ofHours(1);
     private static final Duration PROCESSED_MESSAGES_AGE = Duration.ofDays(30);
+    private static final Duration SENT_MESSAGES_AGE = Duration.ofDays(1);
 
     @Configuration(proxyBeanMethods = false)
     @Conditional(DatabaseMissing.class)
@@ -99,8 +100,8 @@ public class MessagingTablesAutoConfiguration {
 
         @Bean
         @ConditionalOnMissingBean
-        JdbcOutbox outbox(DataSource dataSource, MessagingTables tables) {
-            return new JdbcOutbox(dataSource, tables);
+        JdbcOutbox outbox(DataSource dataSource, PlatformTransactionManager transactionManager, MessagingTables tables) {
+            return new JdbcOutbox(dataSource, transactionManager, tables);
         }
 
         @Bean
@@ -121,6 +122,27 @@ public class MessagingTablesAutoConfiguration {
             }
             configurable.addListener(publisher.transactionListener());
             return publisher;
+        }
+
+        @Bean
+        @ConditionalOnMissingBean
+        OutboxPublication outboxPublication(
+                JdbcOutbox outbox, MessageTransport transport, MessagingProperties properties
+        ) {
+            return new OutboxPublication(outbox, transport, properties.outbox().pollInterval());
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "outboxPublicationTask")
+        RepeatingTask outboxPublicationTask(OutboxPublication publication) {
+            return new RepeatingTask("messaging-outbox-publication", publication);
+        }
+
+        @Bean
+        @ConditionalOnMissingBean(name = "outboxCleaning")
+        RepeatingTask outboxCleaning(JdbcOutbox outbox) {
+            return new RepeatingTask("messaging-outbox-cleaning", stopping ->
+                    outbox.deleteSentBefore(SENT_MESSAGES_AGE) ? Duration.ZERO : CLEANING_INTERVAL);
         }
     }
 

@@ -41,7 +41,13 @@ public record MessagingProperties(
         }
     }
 
-    public record OutboxProperties(@DefaultValue("false") boolean enabled) {
+    public record OutboxProperties(@DefaultValue("false") boolean enabled, @DefaultValue("1s") Duration pollInterval) {
+
+        public OutboxProperties {
+            if (!pollInterval.isPositive()) {
+                throw new IllegalArgumentException("minerva.messaging.outbox.poll-interval must be positive.");
+            }
+        }
     }
 
     public record ProcessedMessagesProperties(@DefaultValue("false") boolean enabled) {

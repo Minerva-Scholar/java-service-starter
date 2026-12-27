@@ -28,9 +28,11 @@ class ProcessedMessagesTest {
     private static final String INSERT_OLD =
             "INSERT INTO tb_mensagem_processada VALUES (?, now() - make_interval(days => ?))";
 
-    private final ApplicationContextRunner service =
-            MessagingDatabase.service(MessagingDatabase.newSchema(), (topic, key, body) -> { })
-                    .withPropertyValues(MessagingDatabase.PROCESSED_MESSAGES);
+    private final RecordingTransport transport = new RecordingTransport();
+    private final ApplicationContextRunner service = MessagingDatabase.service(MessagingDatabase.newSchema(), transport)
+            .withPropertyValues(
+                    MessagingDatabase.PROCESSED_MESSAGES, MessagingDatabase.OUTBOX, MessagingDatabase.FAST_POLLING
+            );
 
     @Test
     void recordsTheEffectOfARepeatedMessageOnce() {
@@ -47,6 +49,7 @@ class ProcessedMessagesTest {
         service.run(context -> {
             assertThat(attempt(context, message -> {
                 credit(context);
+                context.getBean(OutboxPublisher.class).publish(TOPIC, MESSAGE);
                 throw new IllegalStateException("temporary");
             })).isInstanceOf(RetryAfter.class);
             assertThat(attempt(context, message -> {
@@ -54,6 +57,7 @@ class ProcessedMessagesTest {
                 throw new RejectedMessageException("refused");
             })).isInstanceOf(DeadLetter.class);
             assertThat(balance(context)).isZero();
+            assertThat(count(context, "tb_outbox")).isZero();
             assertThat(count(context, "tb_mensagem_processada")).isZero();
 
             assertThat(attempt(context, message -> credit(context))).isInstanceOf(Completed.class);

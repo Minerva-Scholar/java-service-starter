@@ -26,7 +26,7 @@ class MessagingPropertiesTest {
         runner.run(context -> assertThat(context.getBean(MessagingProperties.class))
                 .isEqualTo(new MessagingProperties(
                         "", Duration.ofSeconds(5), new ConsumerProperties(true, 1),
-                        new OutboxProperties(false), new ProcessedMessagesProperties(false), Map.of()
+                        new OutboxProperties(false, Duration.ofSeconds(1)), new ProcessedMessagesProperties(false), Map.of()
                 )));
     }
 
@@ -47,7 +47,8 @@ class MessagingPropertiesTest {
     @ValueSource(strings = {
             "minerva.messaging.topic-prefix=inst.a",
             "minerva.messaging.topic-prefix=InstA",
-            "minerva.messaging.publish-timeout=500ms"
+            "minerva.messaging.publish-timeout=500ms",
+            "minerva.messaging.outbox.poll-interval=0s"
     })
     void refusesInvalidValues(String property) {
         runner.withPropertyValues(property).run(context -> assertThat(context).hasFailed());

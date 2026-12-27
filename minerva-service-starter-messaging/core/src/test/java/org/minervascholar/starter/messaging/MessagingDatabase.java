@@ -21,6 +21,7 @@ final class MessagingDatabase {
 
     static final String PROCESSED_MESSAGES = "minerva.messaging.processed-messages.enabled=true";
     static final String OUTBOX = "minerva.messaging.outbox.enabled=true";
+    static final String FAST_POLLING = "minerva.messaging.outbox.poll-interval=20ms";
 
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
