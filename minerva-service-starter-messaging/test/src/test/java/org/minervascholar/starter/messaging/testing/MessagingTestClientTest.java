@@ -42,6 +42,7 @@ class MessagingTestClientTest {
     private static final String INVALID_JSON = "not json";
 
     private final MessagingTestConnection connection = mock(MessagingTestConnection.class);
+    private final StoredMessages storedMessages = mock(StoredMessages.class);
 
     @Test
     void waitsForTheDeclaredTopicsBeforeTheTest() {
@@ -100,6 +101,38 @@ class MessagingTestClientTest {
     }
 
     @Test
+    void readsOnlyAfterTheOutboxPublishedEverything() {
+        when(storedMessages.hasPending(TOPIC)).thenReturn(true, true, false);
+
+        client(LONG_LIMIT).messages(TOPIC);
+
+        InOrder order = inOrder(storedMessages, connection);
+        order.verify(storedMessages, times(3)).hasPending(TOPIC);
+        order.verify(connection).messagesOfTheTest(TOPIC_ON_SERVER);
+    }
+
+    @Test
+    void explainsThatTheOutboxCouldNotPublish() {
+        when(storedMessages.hasPending(TOPIC)).thenReturn(true);
+
+        assertThatExceptionOfType(AssertionError.class)
+                .isThrownBy(() -> client(SHORT_LIMIT).messages(TOPIC))
+                .withMessageContaining(TOPIC.name())
+                .withMessageContaining("createTopic");
+    }
+
+    @Test
+    void discardsWhatTheLastTestLeftInTheDatabaseBeforeTheNextOne() {
+        when(connection.isReady(anyString())).thenReturn(true);
+
+        client(LONG_LIMIT).startTest();
+
+        InOrder order = inOrder(storedMessages, connection);
+        order.verify(storedMessages).clear();
+        order.verify(connection).startTest(any());
+    }
+
+    @Test
     void createsAMissingTopicBeforePublishing() {
         when(connection.isReady(TOPIC_ON_SERVER)).thenReturn(false, true);
 
@@ -137,6 +170,7 @@ class MessagingTestClientTest {
                 new TopicDeclarations(List.of(TopicDeclaration.of(TOPIC))),
                 new MessageConsumers(List.of(consumers)),
                 new PayloadProtection(Map.of()),
+                storedMessages,
                 limit,
                 limit
         );

@@ -39,6 +39,7 @@ public final class MessagingTestClient implements AutoCloseable {
     private final Duration preparationLimit;
     private final Duration messageLimit;
     private final PayloadProtection payloadProtection;
+    private final StoredMessages storedMessages;
     private final EnvelopeSerializer envelopeSerializer;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
     private final Set<String> topics = new HashSet<>();
@@ -48,9 +49,11 @@ public final class MessagingTestClient implements AutoCloseable {
             TopicNames topicNames,
             TopicDeclarations declarations,
             MessageConsumers consumers,
-            PayloadProtection payloadProtection
+            PayloadProtection payloadProtection,
+            StoredMessages storedMessages
     ) {
-        this(connection, topicNames, declarations, consumers, payloadProtection, PREPARATION_LIMIT, MESSAGE_LIMIT);
+        this(connection, topicNames, declarations, consumers, payloadProtection, storedMessages,
+                PREPARATION_LIMIT, MESSAGE_LIMIT);
     }
 
     MessagingTestClient(
@@ -59,6 +62,7 @@ public final class MessagingTestClient implements AutoCloseable {
             TopicDeclarations declarations,
             MessageConsumers consumers,
             PayloadProtection payloadProtection,
+            StoredMessages storedMessages,
             Duration preparationLimit,
             Duration messageLimit
     ) {
@@ -67,6 +71,7 @@ public final class MessagingTestClient implements AutoCloseable {
         this.declarations = declarations;
         this.consumers = consumers;
         this.payloadProtection = payloadProtection;
+        this.storedMessages = storedMessages;
         this.envelopeSerializer = new EnvelopeSerializer(PRODUCER, payloadProtection);
         this.preparationLimit = preparationLimit;
         this.messageLimit = messageLimit;
@@ -91,10 +96,15 @@ public final class MessagingTestClient implements AutoCloseable {
     }
 
     public List<PublishedMessage> awaitMessages(MessageTopic topic, int count) {
-        return await(count, "messages in topic '" + topic + "'", () -> messages(topic), PublishedMessage::eventType);
+        return await(count, "messages in topic '" + topic + "'", () -> published(topic), PublishedMessage::eventType);
     }
 
     public List<PublishedMessage> messages(MessageTopic topic) {
+        awaitOutbox(topic);
+        return published(topic);
+    }
+
+    private List<PublishedMessage> published(MessageTopic topic) {
         return connection.messagesOfTheTest(topicNames.onServer(topic)).stream()
                 .map(message -> published(topic, message))
                 .toList();
@@ -110,6 +120,7 @@ public final class MessagingTestClient implements AutoCloseable {
 
     // O consumidor espera o tópico, que em uma instalação real é criado pelo serviço dono.
     void startTest() {
+        storedMessages.clear();
         declarations.all().forEach(declaration -> awaitReady(topicNames.onServer(declaration.topic())));
         consumers.all().forEach(consumer -> createTopic(consumer.topic()));
         consumers.all().forEach(consumer -> {
@@ -165,6 +176,16 @@ public final class MessagingTestClient implements AutoCloseable {
         } catch (ConditionTimeoutException timeout) {
             throw new AssertionError("Expected " + count + " " + expected + " within " + messageLimit.toMillis()
                     + " ms, but found " + found.size() + ": " + found.stream().map(description).toList(), timeout);
+        }
+    }
+
+    private void awaitOutbox(MessageTopic topic) {
+        try {
+            Awaitility.await().pollInSameThread().atMost(messageLimit).pollInterval(POLL).pollDelay(Duration.ZERO)
+                    .until(() -> !storedMessages.hasPending(topic));
+        } catch (ConditionTimeoutException timeout) {
+            throw new AssertionError("The outbox still has messages for topic '" + topic + "' after "
+                    + messageLimit.toMillis() + " ms. The log of the service shows why. If another service owns the topic, create it with createTopic.", timeout);
         }
     }
 

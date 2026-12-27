@@ -11,6 +11,8 @@ final class MessagingTestEnvironment {
             ServiceLoader.load(MessagingTestServer.class).stream().map(ServiceLoader.Provider::get).toList()
     );
 
+    private static final String OUTBOX_POLL_INTERVAL = "50ms";
+
     private MessagingTestEnvironment() {
     }
 
@@ -24,6 +26,7 @@ final class MessagingTestEnvironment {
         String prefix = "test-" + UUID.randomUUID().toString().substring(0, 8);
         SERVER.connectionProperties().forEach((name, value) -> registry.add(name, () -> value));
         registry.add("minerva.messaging.topic-prefix", () -> prefix);
+        registry.add("minerva.messaging.outbox.poll-interval", () -> OUTBOX_POLL_INTERVAL);
     }
 
     static MessagingTestServer single(List<MessagingTestServer> servers) {
