@@ -26,6 +26,15 @@ class MessagingModuleTest {
     }
 
     @Test
+    void explainsThatTheTablesNeedADatabase() {
+        new WebApplicationContextRunner()
+                .withUserConfiguration(ServiceConfiguration.class)
+                .withPropertyValues("spring.application.name=people", "minerva.messaging.outbox.enabled=true")
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessageContaining("need the database of the service"));
+    }
+
+    @Test
     void hidesTheToolFromTheCodeOfTheService() throws Exception {
         var pom = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(Path.of("pom.xml").toFile());
 

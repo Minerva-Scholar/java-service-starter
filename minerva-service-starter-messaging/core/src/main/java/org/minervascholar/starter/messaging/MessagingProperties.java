@@ -12,6 +12,8 @@ public record MessagingProperties(
         @DefaultValue("") String topicPrefix,
         @DefaultValue("5s") Duration publishTimeout,
         @DefaultValue ConsumerProperties consumer,
+        @DefaultValue OutboxProperties outbox,
+        @DefaultValue ProcessedMessagesProperties processedMessages,
         @DefaultValue Map<String, TopicSecretKeys> secretKeys
 ) {
 
@@ -37,6 +39,12 @@ public record MessagingProperties(
                 throw new IllegalArgumentException("minerva.messaging.consumer.concurrency must be at least 1.");
             }
         }
+    }
+
+    public record OutboxProperties(@DefaultValue("false") boolean enabled) {
+    }
+
+    public record ProcessedMessagesProperties(@DefaultValue("false") boolean enabled) {
     }
 
     // O conteúdo é validado fora daqui: no erro de uma propriedade, o Spring escreve o valor dela no log.

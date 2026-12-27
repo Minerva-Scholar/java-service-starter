@@ -1,1 +1,2 @@
 org.minervascholar.starter.messaging.MessagingAutoConfiguration
+org.minervascholar.starter.messaging.MessagingTablesAutoConfiguration
