@@ -14,6 +14,8 @@ final class DatabaseFailure {
     private static final String PROGRAM_LIMIT_EXCEEDED_CLASS = "54";
     private static final Set<String> SERVER_SHUTDOWN_STATES = Set.of("57P01", "57P02", "57P03");
     private static final String CLOSED_CONNECTION_MESSAGE = "Connection is closed";
+    private static final String HIBERNATE_TRANSACTION_EXCEPTION = "org.hibernate.TransactionException";
+    private static final String HIBERNATE_TIMEOUT_MESSAGE = "Transaction timeout expired";
 
     private DatabaseFailure() {
     }
@@ -32,6 +34,17 @@ final class DatabaseFailure {
     static boolean isDiscardedConnection(Throwable exception) {
         return hasSqlCause(exception, cause ->
                 cause.getSQLState() == null && CLOSED_CONNECTION_MESSAGE.equals(cause.getMessage()));
+    }
+
+    // O Hibernate confere o tempo da transação por conta própria e o informa só pela mensagem, na exceção geral dele.
+    static boolean isTransactionTimeout(Throwable exception) {
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (HIBERNATE_TRANSACTION_EXCEPTION.equals(cause.getClass().getName())
+                    && HIBERNATE_TIMEOUT_MESSAGE.equals(cause.getMessage())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static boolean isLostConnection(Throwable exception) {

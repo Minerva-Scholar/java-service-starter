@@ -5,12 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.SocketTimeoutException;
 import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
+import org.hibernate.TransactionException;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionSystemException;
 
 class DatabaseFailureTest {
 
     private static final String MESSAGE = "failure";
+    private static final String HIBERNATE_TIMEOUT_MESSAGE = "Transaction timeout expired";
     private static final String CONNECTION_FAILURE_STATE = "08006";
     private static final String CONNECTION_NOT_ESTABLISHED_STATE = "08001";
 
@@ -49,6 +51,14 @@ class DatabaseFailureTest {
     void onlyConnectionDiscardedByThePoolIsDiscarded() {
         assertThat(DatabaseFailure.isDiscardedConnection(new IllegalStateException(DISCARDED_CONNECTION))).isTrue();
         assertThat(DatabaseFailure.isDiscardedConnection(READ_TIMEOUT)).isFalse();
+    }
+
+    @Test
+    void onlyTheExpiredLimitOfHibernateIsTransactionTimeout() {
+        assertThat(DatabaseFailure.isTransactionTimeout(
+                new IllegalStateException(new TransactionException(HIBERNATE_TIMEOUT_MESSAGE)))).isTrue();
+        assertThat(DatabaseFailure.isTransactionTimeout(new TransactionException(MESSAGE))).isFalse();
+        assertThat(DatabaseFailure.isTransactionTimeout(new IllegalStateException(HIBERNATE_TIMEOUT_MESSAGE))).isFalse();
     }
 
     private static SQLException timeout(String state) {

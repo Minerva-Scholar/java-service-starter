@@ -45,6 +45,9 @@ public class DatabaseProblemExceptionHandler extends DefaultProblemExceptionHand
     // Quando a conexão cai no meio da transação, a falha do rollback substitui a original e chega sem classificação.
     @ExceptionHandler({UncategorizedDataAccessException.class, TransactionSystemException.class})
     public ProblemDetail handleUncategorizedFailure(Exception exception) {
+        if (DatabaseFailure.isTransactionTimeout(exception)) {
+            return handleDatabaseTimeout(exception);
+        }
         return DatabaseFailure.isLostConnection(exception)
                 ? unavailableOrTimedOut(exception)
                 : handleUnexpected(exception);
